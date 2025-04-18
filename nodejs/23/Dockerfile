@@ -20,7 +20,6 @@ RUN apt update && apt -y install \
     npm install pm2 -g && \
     curl -s https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.deb.sh | bash && \
     apt-get install -y speedtest && \
-    apt-get install -y unrar && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Install Node.js global tools
