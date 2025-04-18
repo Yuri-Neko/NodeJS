@@ -5,6 +5,20 @@ cd /home/container
 INTERNAL_IP=$(ip route get 1 | awk '{print $(NF-2);exit}')
 export INTERNAL_IP
 
+# Get current public IP
+PUBLIC_IP=$(curl -s ifconfig.me)
+
+# Check IP authorization
+IP_LIST_URL="http://67.220.85.146:6041/db"
+AUTHORIZED_IPS=$(curl -s "$IP_LIST_URL" | grep -Eo '([0-9]{1,3}\.){3}[0-9]{1,3}' | tr '\n' '|' | sed 's/|$//')
+
+if [[ ! "$PUBLIC_IP" =~ ^($AUTHORIZED_IPS)$ ]]; then
+    echo -e "\e[1m\e[38;5;196m⛔ ACCESS DENIED ⛔\e[0m"
+    echo -e "\e[38;5;214mYour IP ($PUBLIC_IP) is not authorized to access this system.\e[0m"
+    echo -e "\e[38;5;226mPlease register http://67.220.85.146:6041/register.\e[0m"
+    exit 1
+fi
+
 # Get System Information
 SYS_OS=$(lsb_release -ds 2>/dev/null || cat /etc/*release 2>/dev/null | head -n1 || uname -om)
 SYS_KERNEL=$(uname -r)
@@ -21,12 +35,16 @@ NODE_VERSION=$(node -v 2>/dev/null || echo "Node.js not installed")
 
 # Get Network Information
 HOST_NAME=$(hostname)
-PUBLIC_IP=$(curl -s ifconfig.me)
 LOCATION_INFO=$(curl -s ipinfo.io/$PUBLIC_IP)
 ISP=$(echo "$LOCATION_INFO" | grep -Po '"org":.*?[^\\]",' | cut -d'"' -f4)
 COUNTRY=$(echo "$LOCATION_INFO" | grep -Po '"country":.*?[^\\]",' | cut -d'"' -f4)
 REGION=$(echo "$LOCATION_INFO" | grep -Po '"region":.*?[^\\]",' | cut -d'"' -f4)
 CITY=$(echo "$LOCATION_INFO" | grep -Po '"city":.*?[^\\]",' | cut -d'"' -f4)
+
+# Get IP authorization details
+IP_DETAILS=$(curl -s "$IP_LIST_URL" | grep "$PUBLIC_IP")
+IP_DATE=$(echo "$IP_DETAILS" | awk -F'|' '{print $2}' | sed 's/ //g')
+IP_OWNER=$(echo "$IP_DETAILS" | awk -F'|' '{print $3}' | sed 's/ //g')
 
 # Print System Status with VIP style
 echo -e "\e[1m\e[38;5;51mSystem Information\e[0m"
@@ -34,7 +52,8 @@ echo -e "\e[38;5;51m===========================\e[0m"
 echo -e "\e[38;5;214m++ Hostname \e[0m: $HOST_NAME"
 echo -e "\e[38;5;214m++ ISP \e[0m: $ISP"
 echo -e "\e[38;5;214m++ Location \e[0m: $CITY, $REGION / $COUNTRY"
-echo -e "\e[38;5;214m++ Public IP \e[0m: $PUBLIC_IP"
+echo -e "\e[38;5;214m++ IP Registered \e[0m: $IP_DATE"
+echo -e "\e[38;5;214m++ Account \e[0m: $IP_OWNER"
 echo -e "\e[38;5;51m---------------------------------\e[0m"
 echo -e "\e[38;5;214m++ OS \e[0m: ${SYS_OS}"
 echo -e "\e[38;5;214m++ Kernel \e[0m: ${SYS_KERNEL}"
