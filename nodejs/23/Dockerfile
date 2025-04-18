@@ -10,7 +10,6 @@ STOPSIGNAL SIGINT
 
 # Install dependencies and clean up
 RUN apt update && apt -y install \
-	unace unrar zip unzip p7zip-full p7zip-rar sharutils rar \
     ffmpeg iproute2 git sqlite3 libsqlite3-dev python3 python3-dev \
     ca-certificates dnsutils tzdata zip tar curl build-essential libtool \
     iputils-ping chromium libnss3 tini imagemagick wget gnupg fonts-liberation \
