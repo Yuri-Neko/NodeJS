@@ -53,8 +53,7 @@ RUN         apt update && apt -y install \
             && npm install pm2 -g \
             # Add Ookla Speedtest CLI installation
             && curl -s https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.deb.sh | bash \
-            
-            && apt-get install -y unrar \
+            && apt-get install -y speedtest \
             && apt-get clean \
             && rm -rf /var/lib/apt/lists/*
 
