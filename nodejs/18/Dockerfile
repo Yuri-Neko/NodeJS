@@ -9,6 +9,7 @@ STOPSIGNAL  SIGINT
 # Install dependencies (ffmpeg, puppeteer deps, imagemagick, etc.)
 RUN         apt update && apt -y install \
                 ffmpeg \
+				unrar \
                 iproute2 \
                 git \
                 sqlite3 \
