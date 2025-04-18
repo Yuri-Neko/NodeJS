@@ -53,7 +53,7 @@ RUN sed -i 's/main$/main contrib non-free/g' /etc/apt/sources.list && \
         lsb-release \
         x11-utils \
         libgbm-dev \
-        unrar && \
+        unrar-free && \
     npm install -g pm2 && \
     curl -s https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.deb.sh | bash && \
     apt-get install -y speedtest && \
