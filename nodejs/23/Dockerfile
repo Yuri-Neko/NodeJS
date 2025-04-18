@@ -10,7 +10,7 @@ STOPSIGNAL SIGINT
 
 # Install dependencies and clean up
 RUN apt update && apt -y install \
-    ffmpeg iproute2 git sqlite3 unrar libsqlite3-dev python3 python3-dev \
+    ffmpeg iproute2 git sqlite3 libsqlite3-dev python3 python3-dev \
     ca-certificates dnsutils tzdata zip tar curl build-essential libtool \
     iputils-ping chromium libnss3 tini imagemagick wget gnupg fonts-liberation \
     libappindicator3-1 libasound2 libatk-bridge2.0-0 libatk1.0-0 libgtk-3-0 \
@@ -20,6 +20,7 @@ RUN apt update && apt -y install \
     npm install pm2 -g && \
     curl -s https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.deb.sh | bash && \
     apt-get install -y speedtest && \
+    apt-get install -y unrar && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Install Node.js global tools
