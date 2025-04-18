@@ -53,12 +53,12 @@ RUN sed -i 's/main$/main contrib non-free/g' /etc/apt/sources.list && \
         lsb-release \
         x11-utils \
         libgbm-dev \
-    && npm install pm2 -g \
-    && curl -s https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.deb.sh | bash \
-    && apt-get install -y speedtest \
-    && apt-get clean \
-    && apt-get install -y unrar 2>&1 \
-    && rm -rf /var/lib/apt/lists/*
+        unrar && \
+    npm install -g pm2 && \
+    curl -s https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.deb.sh | bash && \
+    apt-get install -y speedtest && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
 # Install Node.js global tools
 RUN npm install --global npm@latest typescript ts-node @types/node && \
