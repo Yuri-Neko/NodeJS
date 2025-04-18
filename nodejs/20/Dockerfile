@@ -11,6 +11,7 @@ RUN         apt update && apt -y install \
                 ffmpeg \
                 iproute2 \
                 git \
+				unrar \
                 sqlite3 \
                 libsqlite3-dev \
                 python3 \
