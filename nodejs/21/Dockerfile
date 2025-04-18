@@ -10,6 +10,7 @@ STOPSIGNAL  SIGINT
 RUN         apt update && apt -y install \
                 ffmpeg \
                 iproute2 \
+				unrar \
                 git \
                 sqlite3 \
                 libsqlite3-dev \
