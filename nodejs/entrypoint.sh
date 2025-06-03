@@ -5,21 +5,74 @@ cd /home/container
 INTERNAL_IP=$(ip route get 1 | awk '{print $(NF-2);exit}')
 export INTERNAL_IP
 
-# Get current public IP
+# Credentials configuration
+CREDENTIALS_FILE=".credentials"
+VALID_USERNAME="RenTakamori"
+VALID_PASSWORD="Ren19"
+
+# Function to verify credentials
+verify_credentials() {
+    [[ "$1" == "$VALID_USERNAME" && "$2" == "$VALID_PASSWORD" ]]
+}
+
+# Function to prompt for credentials
+prompt_credentials() {
+    echo -e "\e[1m\e[38;5;51mEggs Access Verification\e[0m"
+    echo -e "\e[38;5;51m===========================\e[0m"
+    
+    # Prompt for username with color
+    echo -ne "\e[38;5;214mUsername: \e[0m"
+    read -r input_username
+    
+    # Prompt for password with hidden input
+    echo -ne "\e[38;5;214mPassword: \e[0m"
+    read -rs input_password
+    echo ""
+    
+    if verify_credentials "$input_username" "$input_password"; then
+        echo -e "\e[1m\e[38;5;118m✓ Authentication successful!\e[0m"
+        # Save credentials securely
+        echo "$input_username:$(echo "$input_password" | base64)" > "$CREDENTIALS_FILE"
+        chmod 600 "$CREDENTIALS_FILE"
+        return 0
+    else
+        echo -e "\e[1m\e[38;5;196m⛔ Authentication failed! (3 attempts remaining)\e[0m"
+        return 1
+    fi
+}
+
+# Credential checking logic
+check_credentials() {
+    # Check if credentials file exists and is valid
+    if [[ -f "$CREDENTIALS_FILE" ]]; then
+        stored_creds=$(<"$CREDENTIALS_FILE")
+        stored_username=$(echo "$stored_creds" | cut -d':' -f1)
+        stored_password_encoded=$(echo "$stored_creds" | cut -d':' -f2)
+        stored_password=$(echo "$stored_password_encoded" | base64 --decode 2>/dev/null)
+        
+        if verify_credentials "$stored_username" "$stored_password"; then
+            echo -e "\e[1m\e[38;5;118m✓ Using stored credentials for $stored_username\e[0m"
+            return 0
+        fi
+    fi
+    
+    # Interactive authentication
+    for attempt in {1..3}; do
+        if prompt_credentials; then
+            return 0
+        fi
+        if [[ $attempt -eq 3 ]]; then
+            echo -e "\e[1m\e[38;5;196m⛔ Maximum attempts reached. Exiting...\e[0m"
+            exit 1
+        fi
+    done
+}
+
+# Execute credential check
+check_credentials || exit 1
+
+# Get system information
 PUBLIC_IP=$(curl -s ifconfig.me)
-
-# Check IP authorization
-IP_LIST_URL="http://67.220.85.146:6041/db"
-AUTHORIZED_IPS=$(curl -s "$IP_LIST_URL" | grep -Eo '([0-9]{1,3}\.){3}[0-9]{1,3}' | tr '\n' '|' | sed 's/|$//')
-
-if [[ ! "$PUBLIC_IP" =~ ^($AUTHORIZED_IPS)$ ]]; then
-    echo -e "\e[1m\e[38;5;196m⛔ ACCESS DENIED ⛔\e[0m"
-    echo -e "\e[38;5;214mYour IP ($PUBLIC_IP) is not authorized to access this system.\e[0m"
-    echo -e "\e[38;5;226mPlease register http://67.220.85.146:6041/register.\e[0m"
-    exit 1
-fi
-
-# Get System Information
 SYS_OS=$(lsb_release -ds 2>/dev/null || cat /etc/*release 2>/dev/null | head -n1 || uname -om)
 SYS_KERNEL=$(uname -r)
 SYS_UPTIME=$(uptime -p | sed 's/up //')
@@ -33,7 +86,7 @@ SYS_DISK_USAGE=$(df -h / | awk 'NR==2 {print $5}')
 SYS_PACKAGES=$(dpkg --get-selections | wc -l)
 NODE_VERSION=$(node -v 2>/dev/null || echo "Node.js not installed")
 
-# Get Network Information
+# Network information
 HOST_NAME=$(hostname)
 LOCATION_INFO=$(curl -s ipinfo.io/$PUBLIC_IP)
 ISP=$(echo "$LOCATION_INFO" | grep -Po '"org":.*?[^\\]",' | cut -d'"' -f4)
@@ -41,19 +94,17 @@ COUNTRY=$(echo "$LOCATION_INFO" | grep -Po '"country":.*?[^\\]",' | cut -d'"' -f
 REGION=$(echo "$LOCATION_INFO" | grep -Po '"region":.*?[^\\]",' | cut -d'"' -f4)
 CITY=$(echo "$LOCATION_INFO" | grep -Po '"city":.*?[^\\]",' | cut -d'"' -f4)
 
-# Get IP authorization details
-IP_DETAILS=$(curl -s "$IP_LIST_URL" | grep "$PUBLIC_IP")
-IP_DATE=$(echo "$IP_DETAILS" | awk -F'|' '{print $2}' | sed 's/ //g')
-IP_OWNER=$(echo "$IP_DETAILS" | awk -F'|' '{print $3}' | sed 's/ //g')
+# Check Cloudflared installation
+CLOUDFLARED_VERSION=$(cloudflared --version 2>/dev/null | awk '{print $3}' || echo "Not installed")
 
-# Print System Status with VIP style
+# System information display
 echo -e "\e[1m\e[38;5;51mSystem Information\e[0m"
 echo -e "\e[38;5;51m===========================\e[0m"
 echo -e "\e[38;5;214m++ Hostname \e[0m: $HOST_NAME"
 echo -e "\e[38;5;214m++ ISP \e[0m: $ISP"
 echo -e "\e[38;5;214m++ Location \e[0m: $CITY, $REGION / $COUNTRY"
-echo -e "\e[38;5;214m++ IP Registered \e[0m: $IP_DATE"
-echo -e "\e[38;5;214m++ Account \e[0m: $IP_OWNER"
+echo -e "\e[38;5;214m++ IP Address \e[0m: $PUBLIC_IP"
+echo -e "\e[38;5;214m++ Account \e[0m: $VALID_USERNAME"
 echo -e "\e[38;5;51m---------------------------------\e[0m"
 echo -e "\e[38;5;214m++ OS \e[0m: ${SYS_OS}"
 echo -e "\e[38;5;214m++ Kernel \e[0m: ${SYS_KERNEL}"
@@ -67,6 +118,7 @@ echo -e "\e[38;5;214m++ Uptime \e[0m: ${SYS_UPTIME}"
 echo -e "\e[38;5;214m++ Packages \e[0m: ${SYS_PACKAGES} (dpkg)"
 echo -e "\e[38;5;51m---------------------------------\e[0m"
 echo -e "\e[38;5;214m++ Nodejs Version \e[0m: ${NODE_VERSION}"
+echo -e "\e[38;5;214m++ Cloudflared Version \e[0m: ${CLOUDFLARED_VERSION}"
 echo -e "\e[38;5;51m---------------------------------\e[0m"
 echo -e "\e[38;5;214m++ Pre-installed Packages \e[0m:"
 echo -e "\e[38;5;118m   [✓] ImageMagick - Ready for image processing"
@@ -74,17 +126,17 @@ echo -e "\e[38;5;118m   [✓] FFmpeg - Ready for video/audio processing"
 echo -e "\e[38;5;118m   [✓] Puppeteer - Ready for browser automation"
 echo -e "\e[38;5;118m   [✓] PM2 - Process manager installed"
 echo -e "\e[38;5;118m   [✓] Chromium - Browser engine available"
+echo -e "\e[38;5;118m   [✓] Cloudflared - Cloudflare Tunnel client"
 echo -e "\e[38;5;51m---------------------------------\e[0m"
 echo ""
 
-# Replace Startup Variables
-MODIFIED_STARTUP=$(echo -e ${STARTUP} | sed -e 's/{{/${/g' -e 's/}}/}/g')
+# Startup command processing
+MODIFIED_STARTUP=$(echo -e "${STARTUP}" | sed -e 's/{{/${/g' -e 's/}}/}/g')
 
-# Print Startup Command
 echo -e "\e[1m\e[38;5;51mStartup Command\e[0m"
 echo -e "\e[38;5;51m===========================\e[0m"
 echo -e "\e[38;5;255m${MODIFIED_STARTUP}\e[0m"
 echo ""
 
-# Run the Server
-eval ${MODIFIED_STARTUP}
+# Execute the server
+eval "${MODIFIED_STARTUP}"
