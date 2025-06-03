@@ -18,13 +18,21 @@ RUN apt update && apt -y install \
     libxrandr2 libxshmfence1 libxss1 libxtst6 lsb-release x11-utils libgbm-dev \
     --no-install-recommends && \
     npm install pm2 -g && \
-	curl -s https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.deb.sh | bash && \
+    curl -s https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.deb.sh | bash && \
     apt-get install -y speedtest && \
+    # Install Cloudflared
+    curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$(dpkg --print-architecture) -o /usr/local/bin/cloudflared && \
+    chmod +x /usr/local/bin/cloudflared && \
+    # Clean up
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Install Node.js global tools
 RUN npm install --global npm@latest typescript ts-node @types/node && \
     corepack enable && corepack prepare pnpm@latest --activate
+
+# Create directory for Cloudflare Tunnel
+RUN mkdir -p /home/container/.cloudflared && \
+    chown container:container /home/container/.cloudflared
 
 # Switch to non-root user
 USER container
@@ -34,6 +42,10 @@ WORKDIR /home/container
 # Copy entrypoint script
 COPY --chown=container:container entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
+
+# Health check for Cloudflare Tunnel (optional)
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD cloudflared tunnel list || exit 1
 
 ENTRYPOINT ["/usr/bin/tini", "-g", "--"]
 CMD ["/entrypoint.sh"]
