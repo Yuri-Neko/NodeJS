@@ -16,6 +16,7 @@ RUN apt update && apt -y install \
     libappindicator3-1 libasound2 libatk-bridge2.0-0 libatk1.0-0 libgtk-3-0 \
     libnspr4 libx11-xcb1 libxcomposite1 libxcursor1 libxdamage1 libxi6 \
     libxrandr2 libxshmfence1 libxss1 libxtst6 lsb-release x11-utils libgbm-dev \
+    unzip \
     --no-install-recommends && \
     npm install pm2 -g && \
     curl -s https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.deb.sh | bash && \
@@ -23,6 +24,9 @@ RUN apt update && apt -y install \
     # Install Cloudflared
     curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$(dpkg --print-architecture) -o /usr/local/bin/cloudflared && \
     chmod +x /usr/local/bin/cloudflared && \
+    # Install Bun
+    curl -fsSL https://bun.sh/install | bash && \
+    mv /root/.bun/bin/bun /usr/local/bin/bun && \
     # Clean up
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
