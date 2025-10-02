@@ -30,8 +30,9 @@ RUN apt update && apt -y install \
     # Clean up
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js global tools
-RUN npm install --global npm@latest typescript ts-node @types/node && \
+# Install Node.js global tools dan Playwright
+RUN npm install --global npm@latest typescript ts-node @types/node playwright && \
+    npx playwright install chromium && \
     corepack enable && corepack prepare pnpm@latest --activate
 
 # Create directory for Cloudflare Tunnel
