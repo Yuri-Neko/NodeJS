@@ -137,6 +137,7 @@ enabled() {
 
 mkdir -p /home/container/logs
 mkdir -p /home/container/tmp
+mkdir -p /home/container/.cloudflared
 
 require_command() {
 
@@ -264,13 +265,12 @@ get_random_cloudflare_zone() {
     echo -e "${GREEN}[Tunnel] Selected random domain: ${CF_DOMAIN}${NC}"
 }
 
-create_random_dns_record() {
+create_dns_record_for_tunnel() {
 
     [[ -z "${CF_ZONE_ID:-}" ]] && return 1
     [[ -z "${CF_DOMAIN:-}" ]] && return 1
-    [[ -z "${QUICK_TUNNEL_HOST:-}" ]] && return 1
+    [[ -z "${TUNNEL_ID:-}" ]] && return 1
 
-    # FIXED EXIT CODE 141
     RAND_ID=$(openssl rand -hex 4)
 
     CF_HOSTNAME="${CF_SUBDOMAIN_PREFIX}-${RAND_ID}.${CF_DOMAIN}"
@@ -285,7 +285,7 @@ create_random_dns_record() {
         --data "{
             \"type\":\"CNAME\",
             \"name\":\"${CF_HOSTNAME}\",
-            \"content\":\"${QUICK_TUNNEL_HOST}\",
+            \"content\":\"${TUNNEL_ID}.cfargotunnel.com\",
             \"ttl\":1,
             \"proxied\":true
         }"
@@ -313,7 +313,7 @@ create_random_dns_record() {
 
 if enabled "$CLOUDFLARED_STATUS"; then
 
-    header "Starting Cloudflared Quick Tunnel"
+    header "Starting Cloudflared Named Tunnel"
 
     require_command cloudflared
     require_command curl
@@ -324,19 +324,68 @@ if enabled "$CLOUDFLARED_STATUS"; then
 
     echo -e "${YELLOW}[Tunnel] Local target: ${LOCAL_URL}${NC}"
 
+    # Generate tunnel name based on container hostname + random hex
+    TUNNEL_NAME="ptero-$(hostname | tr -cd '[:alnum:]-' | tr '[:upper:]' '[:lower:]' | cut -c1-20)-$(openssl rand -hex 4)"
+    TUNNEL_CREDENTIALS="/home/container/.cloudflared/${TUNNEL_NAME}.json"
+
+    echo -e "${YELLOW}[Tunnel] Tunnel name: ${TUNNEL_NAME}${NC}"
+
+    # Create named tunnel if credentials don't exist
+    if [[ ! -f "$TUNNEL_CREDENTIALS" ]]; then
+        echo -e "${YELLOW}[Tunnel] Creating new named tunnel...${NC}"
+        cloudflared tunnel create "$TUNNEL_NAME" \
+            --credentials-file "$TUNNEL_CREDENTIALS" 2>&1 | tee -a "$CLOUDFLARED_LOG_FILE"
+
+        if [[ ! -f "$TUNNEL_CREDENTIALS" ]]; then
+            echo -e "${RED}[Tunnel] Failed to create tunnel credentials.${NC}"
+            exit 1
+        fi
+        echo -e "${GREEN}[Tunnel] Tunnel credentials saved to: ${TUNNEL_CREDENTIALS}${NC}"
+    else
+        echo -e "${GREEN}[Tunnel] Using existing tunnel credentials: ${TUNNEL_CREDENTIALS}${NC}"
+    fi
+
+    # Extract tunnel ID from credentials
+    TUNNEL_ID=$(jq -r '.TunnelID' "$TUNNEL_CREDENTIALS" 2>/dev/null || echo "")
+
+    if [[ -z "$TUNNEL_ID" ]]; then
+        echo -e "${RED}[Tunnel] Failed to extract Tunnel ID from credentials.${NC}"
+        exit 1
+    fi
+
+    export TUNNEL_ID
+    echo -e "${GREEN}[Tunnel] Tunnel ID: ${TUNNEL_ID}${NC}"
+
+    # Clean up old tunnel routes and DNS records (optional)
+    cloudflared tunnel route ip delete 0.0.0.0/0 "$TUNNEL_NAME" 2>/dev/null || true
+    cloudflared tunnel route ip delete ::/0 "$TUNNEL_NAME" 2>/dev/null || true
+
+    # Create DNS record before starting tunnel
+    if get_random_cloudflare_zone; then
+        create_dns_record_for_tunnel || echo -e "${YELLOW}[Tunnel] DNS record creation failed, continuing...${NC}"
+    else
+        echo -e "${YELLOW}[Tunnel] No Cloudflare zones found or API credentials not set.${NC}"
+        echo -e "${YELLOW}[Tunnel] Tunnel will run without custom domain.${NC}"
+    fi
+
+    # Start named tunnel
     : > "$CLOUDFLARED_LOG_FILE"
 
-    cloudflared tunnel \
+    cloudflared tunnel run \
         --no-autoupdate \
+        --credentials-file "$TUNNEL_CREDENTIALS" \
         --url "$LOCAL_URL" \
+        "$TUNNEL_NAME" \
         > "$CLOUDFLARED_LOG_FILE" 2>&1 &
 
     pid=$!
 
     echo "$pid" > "$CLOUDFLARED_PID_FILE"
 
-    echo -e "${YELLOW}[Tunnel] Waiting for Quick Tunnel URL...${NC}"
+    echo -e "${YELLOW}[Tunnel] Waiting for tunnel connection...${NC}"
 
+    # Wait for tunnel to be ready
+    TUNNEL_READY=0
     for ((i=1; i<=CLOUDFLARED_MAX_ATTEMPTS; i++)); do
 
         sleep 1
@@ -350,21 +399,20 @@ if enabled "$CLOUDFLARED_STATUS"; then
             break
         fi
 
-        QUICK_TUNNEL_URL=$(grep -oE 'https://[-a-zA-Z0-9]+\.trycloudflare\.com' "$CLOUDFLARED_LOG_FILE" | head -n1 || true)
-
-        if [[ -n "${QUICK_TUNNEL_URL:-}" ]]; then
-
-            QUICK_TUNNEL_HOST=$(echo "$QUICK_TUNNEL_URL" | sed 's|https://||')
-
-            echo -e "${GREEN}[Tunnel] Quick URL: ${QUICK_TUNNEL_URL}${NC}"
-
-            if get_random_cloudflare_zone; then
-                create_random_dns_record || true
-            fi
-
+        # Check for successful connection
+        if grep -q "Registered tunnel connection" "$CLOUDFLARED_LOG_FILE" 2>/dev/null; then
+            TUNNEL_READY=1
+            echo -e "${GREEN}[Tunnel] Tunnel connection established successfully!${NC}"
             break
         fi
+
     done
+
+    if [[ $TUNNEL_READY -eq 0 ]]; then
+        echo -e "${RED}[Tunnel] Tunnel failed to connect within ${CLOUDFLARED_MAX_ATTEMPTS} seconds.${NC}"
+        tail -n 20 "$CLOUDFLARED_LOG_FILE"
+    fi
+
 fi
 
 echo ""
