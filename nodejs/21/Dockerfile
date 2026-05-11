@@ -30,6 +30,7 @@ RUN         apt update && apt -y install \
                 imagemagick \
                 wget \
                 gnupg \
+                jq \
                 fonts-liberation \
                 libappindicator3-1 \
                 libasound2 \
