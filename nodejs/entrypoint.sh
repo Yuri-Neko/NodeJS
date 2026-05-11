@@ -324,8 +324,12 @@ if enabled "$CLOUDFLARED_STATUS"; then
 
     echo -e "${YELLOW}[Tunnel] Local target: ${LOCAL_URL}${NC}"
 
-    # Generate tunnel name based on container hostname + random hex
-    TUNNEL_NAME="ptero-$(hostname | tr -cd '[:alnum:]-' | tr '[:upper:]' '[:lower:]' | cut -c1-20)-$(openssl rand -hex 4)"
+    # Generate clean tunnel name (alphanumeric and hyphens only, max 50 chars)
+    # Format: ptero-<clean-hostname>-<random>
+    CLEAN_HOSTNAME=$(hostname | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]' | cut -c1-12)
+    RANDOM_SUFFIX=$(openssl rand -hex 3)
+    TUNNEL_NAME="ptero-${CLEAN_HOSTNAME}-${RANDOM_SUFFIX}"
+    
     TUNNEL_CREDENTIALS="/home/container/.cloudflared/${TUNNEL_NAME}.json"
 
     echo -e "${YELLOW}[Tunnel] Tunnel name: ${TUNNEL_NAME}${NC}"
@@ -333,13 +337,21 @@ if enabled "$CLOUDFLARED_STATUS"; then
     # Create named tunnel if credentials don't exist
     if [[ ! -f "$TUNNEL_CREDENTIALS" ]]; then
         echo -e "${YELLOW}[Tunnel] Creating new named tunnel...${NC}"
-        cloudflared tunnel create "$TUNNEL_NAME" \
-            --credentials-file "$TUNNEL_CREDENTIALS" 2>&1 | tee -a "$CLOUDFLARED_LOG_FILE"
-
-        if [[ ! -f "$TUNNEL_CREDENTIALS" ]]; then
-            echo -e "${RED}[Tunnel] Failed to create tunnel credentials.${NC}"
+        
+        # Create tunnel with proper error handling
+        if ! cloudflared tunnel create "$TUNNEL_NAME" \
+            --credentials-file "$TUNNEL_CREDENTIALS" >> "$CLOUDFLARED_LOG_FILE" 2>&1; then
+            
+            echo -e "${RED}[Tunnel] Failed to create tunnel. Log output:${NC}"
+            tail -n 5 "$CLOUDFLARED_LOG_FILE"
             exit 1
         fi
+
+        if [[ ! -f "$TUNNEL_CREDENTIALS" ]]; then
+            echo -e "${RED}[Tunnel] Tunnel credentials file not found after creation.${NC}"
+            exit 1
+        fi
+        
         echo -e "${GREEN}[Tunnel] Tunnel credentials saved to: ${TUNNEL_CREDENTIALS}${NC}"
     else
         echo -e "${GREEN}[Tunnel] Using existing tunnel credentials: ${TUNNEL_CREDENTIALS}${NC}"
@@ -348,15 +360,17 @@ if enabled "$CLOUDFLARED_STATUS"; then
     # Extract tunnel ID from credentials
     TUNNEL_ID=$(jq -r '.TunnelID' "$TUNNEL_CREDENTIALS" 2>/dev/null || echo "")
 
-    if [[ -z "$TUNNEL_ID" ]]; then
+    if [[ -z "$TUNNEL_ID" || "$TUNNEL_ID" == "null" ]]; then
         echo -e "${RED}[Tunnel] Failed to extract Tunnel ID from credentials.${NC}"
+        echo -e "${RED}[Tunnel] Credentials file content:${NC}"
+        cat "$TUNNEL_CREDENTIALS"
         exit 1
     fi
 
     export TUNNEL_ID
     echo -e "${GREEN}[Tunnel] Tunnel ID: ${TUNNEL_ID}${NC}"
 
-    # Clean up old tunnel routes and DNS records (optional)
+    # Clean up old tunnel routes (ignore errors)
     cloudflared tunnel route ip delete 0.0.0.0/0 "$TUNNEL_NAME" 2>/dev/null || true
     cloudflared tunnel route ip delete ::/0 "$TUNNEL_NAME" 2>/dev/null || true
 
