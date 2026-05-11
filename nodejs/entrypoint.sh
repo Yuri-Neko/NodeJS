@@ -131,6 +131,8 @@ CF_EMAIL="${CF_EMAIL:-}"
 
 CF_GLOBAL_API_KEY="${CF_GLOBAL_API_KEY:-}"
 
+CF_SAVE_GENERATED="${CF_SAVE_GENERATED:-true}"
+
 enabled() {
     [[ "$1" =~ ^(true|1)$ ]]
 }
@@ -243,9 +245,7 @@ get_random_cloudflare_zone() {
     )
 
     if ! echo "$ZONES_JSON" | jq -e '.success == true' >/dev/null 2>&1; then
-
         echo -e "${RED}[Tunnel] Failed fetching Cloudflare zones.${NC}"
-
         return 1
     fi
 
@@ -265,12 +265,60 @@ get_random_cloudflare_zone() {
     echo -e "${GREEN}[Tunnel] Selected random domain: ${CF_DOMAIN}${NC}"
 }
 
+load_saved_tunnel() {
+
+    if [[ ! -f "/home/container/.cloudflared/saved_tunnel.json" ]]; then
+        return 1
+    fi
+
+    SAVED_TUNNEL_ID=$(jq -r '.tunnel_id' /home/container/.cloudflared/saved_tunnel.json)
+
+    SAVED_TUNNEL_TOKEN=$(jq -r '.tunnel_token' /home/container/.cloudflared/saved_tunnel.json)
+
+    SAVED_HOSTNAME=$(jq -r '.hostname' /home/container/.cloudflared/saved_tunnel.json)
+
+    if [[ -z "$SAVED_TUNNEL_ID" || "$SAVED_TUNNEL_ID" == "null" ]]; then
+        return 1
+    fi
+
+    if [[ -z "$SAVED_TUNNEL_TOKEN" || "$SAVED_TUNNEL_TOKEN" == "null" ]]; then
+        return 1
+    fi
+
+    if [[ -z "$SAVED_HOSTNAME" || "$SAVED_HOSTNAME" == "null" ]]; then
+        return 1
+    fi
+
+    echo -e "${GREEN}[Tunnel] Using saved tunnel${NC}"
+
+    echo -e "${GREEN}[Tunnel] Public URL: https://${SAVED_HOSTNAME}${NC}"
+
+    cat > /home/container/.cloudflared/config.yml <<EOF
+tunnel: ${SAVED_TUNNEL_ID}
+
+ingress:
+  - hostname: ${SAVED_HOSTNAME}
+    service: ${TUNNEL_PROTOCOL}://${TUNNEL_LOCAL_HOST}:${TUNNEL_PORT}
+  - service: http_status:404
+EOF
+
+    : > "$CLOUDFLARED_LOG_FILE"
+
+    cloudflared tunnel run \
+        --token "${SAVED_TUNNEL_TOKEN}" \
+        > "$CLOUDFLARED_LOG_FILE" 2>&1 &
+
+    pid=$!
+
+    echo "$pid" > "$CLOUDFLARED_PID_FILE"
+
+    return 0
+}
+
 create_zero_trust_tunnel() {
 
     [[ -z "${CF_ZONE_ID:-}" ]] && return 1
     [[ -z "${CF_DOMAIN:-}" ]] && return 1
-
-    echo -e "${YELLOW}[Tunnel] Fetching Cloudflare account...${NC}"
 
     ACCOUNT_JSON=$(curl -sS \
         -X GET "https://api.cloudflare.com/client/v4/accounts" \
@@ -281,12 +329,7 @@ create_zero_trust_tunnel() {
 
     ACCOUNT_ID=$(echo "$ACCOUNT_JSON" | jq -r '.result[0].id')
 
-    if [[ -z "$ACCOUNT_ID" || "$ACCOUNT_ID" == "null" ]]; then
-
-        echo -e "${RED}[Tunnel] Failed getting Cloudflare account ID.${NC}"
-
-        return 1
-    fi
+    [[ -z "$ACCOUNT_ID" || "$ACCOUNT_ID" == "null" ]] && return 1
 
     RAND_ID=$(openssl rand -hex 4)
 
@@ -310,18 +353,7 @@ create_zero_trust_tunnel() {
 
     TUNNEL_TOKEN=$(echo "$CREATE_TUNNEL_RESPONSE" | jq -r '.result.token')
 
-    if [[ -z "$TUNNEL_ID" || "$TUNNEL_ID" == "null" ]]; then
-
-        echo -e "${RED}[Tunnel] Failed creating tunnel.${NC}"
-
-        echo "$CREATE_TUNNEL_RESPONSE"
-
-        return 1
-    fi
-
-    echo -e "${GREEN}[Tunnel] Tunnel created: ${TUNNEL_ID}${NC}"
-
-    echo -e "${YELLOW}[Tunnel] Creating DNS record...${NC}"
+    [[ -z "$TUNNEL_ID" || "$TUNNEL_ID" == "null" ]] && return 1
 
     DNS_RESPONSE=$(curl -sS \
         -X POST "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/dns_records" \
@@ -337,11 +369,7 @@ create_zero_trust_tunnel() {
     )
 
     if ! echo "$DNS_RESPONSE" | jq -e '.success == true' >/dev/null 2>&1; then
-
-        echo -e "${RED}[Tunnel] Failed creating DNS record.${NC}"
-
         echo "$DNS_RESPONSE"
-
         return 1
     fi
 
@@ -366,6 +394,19 @@ EOF
 
     echo "$pid" > "$CLOUDFLARED_PID_FILE"
 
+    if enabled "$CF_SAVE_GENERATED"; then
+
+        cat > /home/container/.cloudflared/saved_tunnel.json <<EOF
+{
+    "tunnel_id":"${TUNNEL_ID}",
+    "tunnel_token":"${TUNNEL_TOKEN}",
+    "hostname":"${CF_HOSTNAME}"
+}
+EOF
+
+        echo -e "${GREEN}[Tunnel] Tunnel saved for next restart${NC}"
+    fi
+
     return 0
 }
 
@@ -386,9 +427,26 @@ if enabled "$CLOUDFLARED_STATUS"; then
 
     echo -e "${YELLOW}[Tunnel] Local target: ${LOCAL_URL}${NC}"
 
-    if get_random_cloudflare_zone; then
+    if enabled "$CF_SAVE_GENERATED"; then
 
-        create_zero_trust_tunnel || true
+        if load_saved_tunnel; then
+
+            true
+
+        else
+
+            if get_random_cloudflare_zone; then
+                create_zero_trust_tunnel || true
+            fi
+        fi
+
+    else
+
+        rm -f /home/container/.cloudflared/saved_tunnel.json
+
+        if get_random_cloudflare_zone; then
+            create_zero_trust_tunnel || true
+        fi
     fi
 fi
 
