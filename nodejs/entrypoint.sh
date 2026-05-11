@@ -1,5 +1,3 @@
-apakah aman tidak ada yng salah
-
 #!/usr/bin/env bash
 set -euo pipefail
 trap 'echo -e "${RED}[Tunnel] Error on line $LINENO${NC}"' ERR
