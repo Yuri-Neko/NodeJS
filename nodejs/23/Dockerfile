@@ -27,13 +27,13 @@ RUN apt update && apt -y install \
     # Clean up
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js global tools
-RUN npm install --global npm@latest typescript ts-node @types/node && \
+# Install Node.js global tools (Hapus npm@latest karena tidak kompatibel dengan Node 23)
+RUN npm install --global typescript ts-node @types/node && \
     corepack enable && corepack prepare pnpm@latest --activate
 
-# Create directory for Cloudflare Tunnel
+# Create directory for Cloudflare Tunnel and fix permissions (Jalankan sebelum ganti USER)
 RUN mkdir -p /home/container/.cloudflared && \
-    chown container:container /home/container/.cloudflared
+    chown -R container:container /home/container/.cloudflared
 
 # Switch to non-root user
 USER container
