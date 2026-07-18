@@ -69,13 +69,14 @@ RUN         npm install -g corepack \
             && corepack enable \
             && corepack prepare pnpm@latest --activate
 
+# Create directory for Cloudflare Tunnel and fix permissions (Run as root)
+RUN         mkdir -p /home/container/.cloudflared \
+            && chown -R container:container /home/container/.cloudflared
+
 # Switch to non-root user
 USER        container
 ENV         USER=container HOME=/home/container
 WORKDIR     /home/container
-
-# Create directory for Cloudflare Tunnel
-RUN         mkdir -p /home/container/.cloudflared
 
 # Copy entrypoint script
 COPY        --chown=container:container ./../entrypoint.sh /entrypoint.sh
