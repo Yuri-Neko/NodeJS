@@ -50,4 +50,4 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/yolks:python_${{ matrix.tag }}
+            ghcr.io/yuri-neko/yolks:python_${{ matrix.tag }}
