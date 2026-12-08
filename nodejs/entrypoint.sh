@@ -2,33 +2,39 @@
 
 set -Eeuo pipefail
 
+# Ensure UTF-8 character counting for crisp Unicode box alignment
+if locale -a 2>/dev/null | grep -iqE '^C\.utf-?8$'; then
+    export LC_ALL=C.UTF-8
+    export LANG=C.UTF-8
+fi
+
 # =========================================================
-# ANSI COLORS & BADGES (Pterodactyl xterm.js safe)
+# ANSI TRUECOLOR & PITCH-BLACK CANVAS (Pterodactyl xterm.js)
 # =========================================================
 
-RESET='\033[0m'
-BOLD='\033[1m'
-DIM='\033[2m'
-UNDERLINE='\033[4m'
+RESET=$'\033[0m'
+BOLD=$'\033[1m'
+UNDERLINE=$'\033[4m'
 
-FG_WHITE='\033[97m'
-FG_GRAY='\033[90m'
-FG_LIGHT='\033[37m'
-FG_CYAN='\033[96m'
-FG_SKY='\033[36m'
-FG_GREEN='\033[92m'
-FG_YELLOW='\033[93m'
-FG_ORANGE='\033[33m'
-FG_RED='\033[91m'
+# Pitch-black canvas background (pure black #000000, universal 256/truecolor)
+BG_BLK=$'\033[48;5;16m'
+# Reset foreground/styles while preserving pitch-black background
+R="${RESET}${BG_BLK}"
 
-BG_CYAN='\033[46;97;1m'
-BG_SLATE='\033[100;97m'
-BG_GREEN='\033[42;97;1m'
-BG_ORANGE='\033[43;30;1m'
-BG_RED='\033[41;97;1m'
-BG_DIM='\033[100;37m'
+rgb_fg() { printf '\033[38;2;%sm' "$1"; }
+rgb_bg() { printf '\033[48;2;%sm' "$1"; }
 
-trap 'echo -e "  ${FG_RED}✖ [Entrypoint] Error on line ${LINENO}${RESET}"' ERR
+FG_WHITE=$(rgb_fg "248;250;252")
+FG_MUTED=$(rgb_fg "166;173;200")
+FG_DIM=$(rgb_fg "108;112;134")
+FG_GREEN=$(rgb_fg "74;222;128")
+FG_YELLOW=$(rgb_fg "250;204;21")
+FG_ORANGE=$(rgb_fg "251;146;60")
+FG_RED=$(rgb_fg "248;113;113")
+FG_RED_SOFT=$(rgb_fg "252;165;165")
+FG_EMPTY_BAR=$(rgb_fg "96;94;124")
+
+trap 'printf "%s✖ [Entrypoint] Error on line %s%s\n" "${FG_RED}" "${LINENO}" "${RESET}"' ERR
 
 cd /home/container 2>/dev/null || true
 
@@ -58,6 +64,14 @@ CF_SAVE_GENERATED="${CF_SAVE_GENERATED:-true}"
 SAVED_TUNNEL_FILE="/home/container/.cloudflared/saved_tunnel.json"
 CF_CONFIG_FILE="/home/container/.cloudflared/config.yml"
 
+# High School DxD Theme Mode:
+#   auto   = rotate character theme on every restart (default)
+#   random = random character excluding previous restart
+#   rias | boosted | akeno | koneko = pin a specific character theme
+DXD_THEME="${DXD_THEME:-auto}"
+DXD_THEME_STATE_FILE="${DXD_THEME_STATE_FILE:-/home/container/tmp/.dxd_last_theme}"
+DXD_THEMES=("rias" "boosted" "akeno" "koneko")
+
 enabled() {
     case "${1:-}" in
         true|TRUE|True|1|yes|YES|on|ON) return 0 ;;
@@ -76,59 +90,364 @@ require_command() {
 }
 
 # =========================================================
-# UI HELPERS
+# HIGH SCHOOL DXD AUTO-ROTATING CHARACTER THEMES
 # =========================================================
 
-DIVIDER="  ${FG_GRAY}──────────────────────────────────────────────────────────────${RESET}"
+ACTIVE_THEME="rias"
+select_dxd_theme() {
+    local req="${DXD_THEME,,}"
+    case "$req" in
+        rias|boosted|akeno|koneko)
+            ACTIVE_THEME="$req"
+            return 0
+            ;;
+    esac
+
+    local last=""
+    if [[ -f "$DXD_THEME_STATE_FILE" ]]; then
+        last=$(tr -d '[:space:]' < "$DXD_THEME_STATE_FILE" 2>/dev/null || true)
+    fi
+
+    if [[ "$req" == "random" ]]; then
+        local candidates=() t
+        for t in "${DXD_THEMES[@]}"; do
+            [[ "$t" != "$last" ]] && candidates+=("$t")
+        done
+        ACTIVE_THEME="${candidates[$(( RANDOM % ${#candidates[@]} ))]}"
+    else
+        local next_idx=-1 i
+        for (( i = 0; i < ${#DXD_THEMES[@]}; i++ )); do
+            if [[ "${DXD_THEMES[$i]}" == "$last" ]]; then
+                next_idx=$(( (i + 1) % ${#DXD_THEMES[@]} ))
+                break
+            fi
+        done
+        if (( next_idx < 0 )); then
+            next_idx=$(( RANDOM % ${#DXD_THEMES[@]} ))
+        fi
+        ACTIVE_THEME="${DXD_THEMES[$next_idx]}"
+    fi
+
+    printf '%s\n' "$ACTIVE_THEME" > "$DXD_THEME_STATE_FILE" 2>/dev/null || true
+}
+
+declare -A SP_COL=()
+T_FACTION=""
+T_CAPTION=""
+T_START_LABEL=""
+T_GRAD0="" T_GRAD1="" T_GRAD2="" T_GRAD3="" T_GRAD4="" T_GRAD5=""
+T_PRIMARY="" T_SECONDARY="" T_JEWEL="" T_NET=""
+T_BORDER="" T_BORDER_SOFT="" T_START_BADGE=""
+
+load_dxd_theme() {
+    case "$ACTIVE_THEME" in
+        boosted)
+            T_FACTION="SEKIRYUUTEI · BOOSTED"
+            T_CAPTION="◆ Boosted Gear ◆"
+            T_START_LABEL=" ◆ BOOST! "
+            T_GRAD0=$(rgb_fg "220;38;38")
+            T_GRAD1=$(rgb_fg "239;68;68")
+            T_GRAD2=$(rgb_fg "249;115;22")
+            T_GRAD3=$(rgb_fg "250;204;21")
+            T_GRAD4=$(rgb_fg "34;197;94")
+            T_GRAD5=$(rgb_fg "52;211;153")
+            T_PRIMARY=$(rgb_fg "239;68;68")
+            T_SECONDARY=$(rgb_fg "52;211;153")
+            T_JEWEL=$(rgb_fg "34;197;94")
+            T_NET=$(rgb_fg "251;191;36")
+            T_BORDER=$(rgb_fg "168;32;32")
+            T_BORDER_SOFT=$(rgb_fg "105;42;42")
+            T_START_BADGE="$(rgb_bg "34;197;94")$(rgb_fg "5;46;22")${BOLD}"
+            SP_COL=(
+                [D]="127;17;17" [R]="220;38;38"  [r]="248;69;69"  [H]="252;165;165"
+                [S]="255;224;200" [s]="236;188;164" [B]="255;148;168" [M]="218;114;130"
+                [K]="28;25;23"  [k]="68;64;60"   [E]="21;128;61"  [e]="74;222;128"
+                [W]="255;255;255" [w]="226;232;240" [G]="250;204;21" [V]="20;83;45" [v]="34;197;94"
+            )
+            ;;
+        akeno)
+            T_FACTION="PRIESTESS OF THUNDER"
+            T_CAPTION="✧ Akeno Himejima ✧"
+            T_START_LABEL=" ✧ ARA~ "
+            T_GRAD0=$(rgb_fg "124;58;237")
+            T_GRAD1=$(rgb_fg "147;51;234")
+            T_GRAD2=$(rgb_fg "168;85;247")
+            T_GRAD3=$(rgb_fg "192;132;252")
+            T_GRAD4=$(rgb_fg "251;191;36")
+            T_GRAD5=$(rgb_fg "253;224;71")
+            T_PRIMARY=$(rgb_fg "192;132;252")
+            T_SECONDARY=$(rgb_fg "253;224;71")
+            T_JEWEL=$(rgb_fg "250;204;21")
+            T_NET=$(rgb_fg "56;189;248")
+            T_BORDER=$(rgb_fg "126;34;206")
+            T_BORDER_SOFT=$(rgb_fg "88;44;130")
+            T_START_BADGE="$(rgb_bg "250;204;21")$(rgb_fg "30;16;56")${BOLD}"
+            SP_COL=(
+                [D]="34;18;64"  [R]="58;33;102"  [r]="88;52;148"  [H]="168;132;232"
+                [S]="255;224;200" [s]="236;188;164" [B]="255;148;168" [M]="218;114;130"
+                [K]="26;20;38"  [k]="58;44;76"   [E]="126;34;206" [e]="216;180;254"
+                [W]="255;255;255" [w]="220;224;238" [G]="253;224;71" [V]="76;29;149" [v]="168;85;247"
+            )
+            ;;
+        koneko)
+            T_FACTION="WHITE DRAGON · NEKO"
+            T_CAPTION="❖ Koneko Toujou ❖"
+            T_START_LABEL=" ❖ DIVIDE "
+            T_GRAD0=$(rgb_fg "226;232;240")
+            T_GRAD1=$(rgb_fg "203;213;225")
+            T_GRAD2=$(rgb_fg "125;211;252")
+            T_GRAD3=$(rgb_fg "56;189;248")
+            T_GRAD4=$(rgb_fg "129;140;248")
+            T_GRAD5=$(rgb_fg "165;180;252")
+            T_PRIMARY=$(rgb_fg "125;211;252")
+            T_SECONDARY=$(rgb_fg "226;232;240")
+            T_JEWEL=$(rgb_fg "56;189;248")
+            T_NET=$(rgb_fg "165;180;252")
+            T_BORDER=$(rgb_fg "82;102;130")
+            T_BORDER_SOFT=$(rgb_fg "58;72;96")
+            T_START_BADGE="$(rgb_bg "125;211;252")$(rgb_fg "12;25;44")${BOLD}"
+            SP_COL=(
+                [D]="100;116;139" [R]="203;213;225" [r]="241;245;249" [H]="255;255;255"
+                [S]="255;228;208" [s]="235;192;170" [B]="253;164;175" [M]="218;124;138"
+                [K]="30;41;59"  [k]="51;65;85"   [E]="217;119;6"  [e]="252;211;77"
+                [W]="255;255;255" [w]="226;232;240" [G]="56;189;248" [V]="30;58;138" [v]="96;165;250"
+            )
+            ;;
+        *)
+            ACTIVE_THEME="rias"
+            T_FACTION="HOUSE OF GREMORY"
+            T_CAPTION="✦ Rias Gremory ✦"
+            T_START_LABEL=" ✦ BOOST! "
+            T_GRAD0=$(rgb_fg "220;38;38")
+            T_GRAD1=$(rgb_fg "239;68;68")
+            T_GRAD2=$(rgb_fg "244;63;94")
+            T_GRAD3=$(rgb_fg "251;113;133")
+            T_GRAD4=$(rgb_fg "251;191;36")
+            T_GRAD5=$(rgb_fg "245;158;11")
+            T_PRIMARY=$(rgb_fg "244;63;94")
+            T_SECONDARY=$(rgb_fg "251;191;36")
+            T_JEWEL=$(rgb_fg "52;211;153")
+            T_NET=$(rgb_fg "56;189;248")
+            T_BORDER=$(rgb_fg "168;24;64")
+            T_BORDER_SOFT=$(rgb_fg "110;36;60")
+            T_START_BADGE="$(rgb_bg "225;29;72")$(rgb_fg "255;255;255")${BOLD}"
+            SP_COL=(
+                [D]="110;14;34" [R]="190;22;50"  [r]="234;52;82"  [H]="255;140;165"
+                [S]="255;224;200" [s]="236;188;164" [B]="255;148;168" [M]="218;114;130"
+                [K]="26;20;38"  [k]="58;44;76"   [E]="14;142;152" [e]="80;232;226"
+                [W]="255;255;255" [w]="220;224;238" [G]="250;204;21" [V]="76;24;58" [v]="148;38;84"
+            )
+            ;;
+    esac
+}
+
+# =========================================================
+# CHIBI ANIME PORTRAIT (26x24 HALF-BLOCK PIXEL ART -> 12 LINES)
+# =========================================================
+
+CHIBI_GRID=(
+    ".............rr..........."
+    "............rD............"
+    "........DRrrrrrrRD........"
+    "......DRrrrrrrrrrrRD......"
+    ".....DRrHHrHrrHrHHrRD....."
+    "....DRrrrrrrrrrrrrrrRD...."
+    "....DRrrRrrrrrrrrRrrRD...."
+    "...DRrrRrDRrrrrRDrRrrRD..."
+    "...DRrRrsSrrSSrrSsrRrRD..."
+    "...DRrRSSSSSSSSSSSSRrRD..."
+    ".v.DRrRSSKKSSSSKKSSRrRD.v."
+    "vV.DRrRSSWESSSSWESSRrRD.Vv"
+    "VVvDRrRSSeeSSSSeeSSRrRDvVV"
+    ".VVDRrRSBSSSSSSSSBSRrRDVV."
+    "..vDRrR.SsSSMMSSsS.RrRDv.."
+    "...DRrrR..sSSSSs..RrrRD..."
+    "...DRrrrR.WWSsWW.RrrrRD..."
+    "...DRrrrRKWWrrWWKRrrrRD..."
+    "...DRrrrRKKrrrrKKRrrrRD..."
+    "...DRrrRDkKWrrWKkDRrrRD..."
+    "...DRrrD.kWWGGWWk.DrrRD..."
+    "....DRD..wWWWWWWw..DRD...."
+    "....DD...wWWWWWWw...DD...."
+    ".........................."
+)
+
+CHIBI_LINES=()
+build_chibi_sprite() {
+    CHIBI_LINES=()
+    local y x top_row bot_row tc bc line prev_key key
+    for (( y = 0; y < 24; y += 2 )); do
+        top_row="${CHIBI_GRID[$y]}"
+        bot_row="${CHIBI_GRID[$((y + 1))]}"
+        line=""
+        prev_key=""
+        for (( x = 0; x < 26; x++ )); do
+            tc="${top_row:$x:1}"
+            bc="${bot_row:$x:1}"
+            if [[ "$tc" == "." && "$bc" == "." ]]; then
+                key="BLK"
+                if [[ "$key" != "$prev_key" ]]; then
+                    line+="${R}"
+                    prev_key="$key"
+                fi
+                line+=" "
+            elif [[ "$tc" != "." && "$bc" == "." ]]; then
+                key="T:${tc}"
+                if [[ "$key" != "$prev_key" ]]; then
+                    line+="${BG_BLK}"$'\033'"[38;2;${SP_COL[$tc]}m"
+                    prev_key="$key"
+                fi
+                line+="▀"
+            elif [[ "$tc" == "." && "$bc" != "." ]]; then
+                key="B:${bc}"
+                if [[ "$key" != "$prev_key" ]]; then
+                    line+="${BG_BLK}"$'\033'"[38;2;${SP_COL[$bc]}m"
+                    prev_key="$key"
+                fi
+                line+="▄"
+            elif [[ "$tc" == "$bc" ]]; then
+                key="F:${tc}"
+                if [[ "$key" != "$prev_key" ]]; then
+                    line+="${BG_BLK}"$'\033'"[38;2;${SP_COL[$tc]}m"
+                    prev_key="$key"
+                fi
+                line+="█"
+            else
+                key="TB:${tc}:${bc}"
+                if [[ "$key" != "$prev_key" ]]; then
+                    line+=$'\033'"[38;2;${SP_COL[$tc]};48;2;${SP_COL[$bc]}m"
+                    prev_key="$key"
+                fi
+                line+="▀"
+            fi
+        done
+        CHIBI_LINES+=("${line}${R}")
+    done
+}
+
+# =========================================================
+# UI LAYOUT & BOX ALIGNMENT HELPERS (80-COL PITCH-BLACK CANVAS)
+# =========================================================
+
+CANVAS_W=80
+BOX_INNER=74
+RIGHT_INNER=43
+_VLEN=0
+
+calc_vis_len() {
+    local s="$1"
+    local re=$'\033''\[[0-9;?]*[A-Za-z]'
+    while [[ "$s" =~ $re ]]; do
+        s="${s//"${BASH_REMATCH[0]}"/}"
+    done
+    _VLEN=${#s}
+}
+
+repeat_str() {
+    local ch="$1" n="$2" out="" i
+    for (( i = 0; i < n; i++ )); do out+="$ch"; done
+    printf '%s' "$out"
+}
+
+trunc_str() {
+    local s="$1" max="$2"
+    if (( ${#s} > max )); then
+        if (( max > 1 )); then
+            printf '%s…' "${s:0:$((max - 1))}"
+        else
+            printf '%s' "${s:0:$max}"
+        fi
+    else
+        printf '%s' "$s"
+    fi
+}
+
+short_host() {
+    local h="$1"
+    if (( ${#h} > 18 )); then
+        printf '%s…%s' "${h:0:8}" "${h: -5}"
+    else
+        printf '%s' "$h"
+    fi
+}
+
+print_canvas() {
+    local content="$1"
+    calc_vis_len "$content"
+    local pad=$(( CANVAS_W - _VLEN ))
+    local trail=""
+    if (( pad > 0 )); then
+        trail=$(printf '%*s' "$pad" '')
+    fi
+    printf '%s%s%s%s\n' "${BG_BLK}" "$content" "${R}${trail}" "${RESET}"
+}
+
+print_box_rule() {
+    local bd="$1" lch="$2" rch="$3" left_txt="${4:-}" right_txt="${5:-}"
+    local left_part="" right_part=""
+    local l_len=0 r_len=0
+    if [[ -n "$left_txt" ]]; then
+        left_part="${bd}─${R} ${left_txt} "
+        calc_vis_len "$left_part"
+        l_len=$_VLEN
+    fi
+    if [[ -n "$right_txt" ]]; then
+        right_part=" ${right_txt} ${bd}─${R}"
+        calc_vis_len "$right_part"
+        r_len=$_VLEN
+    fi
+    local fill_n=$(( BOX_INNER - l_len - r_len ))
+    (( fill_n < 1 )) && fill_n=1
+    local dashes
+    dashes=$(repeat_str "─" "$fill_n")
+    print_canvas "  ${bd}${lch}${R}${left_part}${bd}${dashes}${R}${right_part}${bd}${rch}${R}"
+}
+
+print_box_row() {
+    local bd="$1" inner="$2"
+    calc_vis_len "$inner"
+    local pad=$(( BOX_INNER - _VLEN ))
+    local sp=""
+    if (( pad > 0 )); then
+        sp=$(printf '%*s' "$pad" '')
+    fi
+    print_canvas "  ${bd}│${R}${inner}${R}${sp}${bd}│${R}"
+}
 
 make_bar() {
-    local pct="${1:-0}"
-    local width="${2:-10}"
+    local pct="${1:-0}" width="${2:-16}"
     [[ "$pct" =~ ^[0-9]+$ ]] || pct=0
     (( pct < 0 )) && pct=0
     (( pct > 100 )) && pct=100
 
     local filled=$(( (pct * width + 50) / 100 ))
-    (( pct > 0 && filled == 0 )) && filled=1
-    (( filled > width )) && filled=$width
+    if (( pct > 0 && filled == 0 )); then filled=1; fi
+    if (( filled > width )); then filled=$width; fi
     local empty=$(( width - filled ))
 
-    local bar_color="$FG_GREEN"
+    local bar_color="$T_JEWEL"
     if (( pct >= 85 )); then
         bar_color="$FG_RED"
     elif (( pct >= 60 )); then
         bar_color="$FG_YELLOW"
     fi
 
-    local fill_str="" empty_str="" i
-    for (( i = 0; i < filled; i++ )); do fill_str+="█"; done
-    for (( i = 0; i < empty; i++ )); do empty_str+="░"; done
-
-    printf "%b[%s%b%s%b]%b" "$bar_color" "$fill_str" "$FG_GRAY" "$empty_str" "$bar_color" "$RESET"
+    local fill_str empty_str
+    fill_str=$(repeat_str "▰" "$filled")
+    empty_str=$(repeat_str "▱" "$empty")
+    printf '%s%s%s%s%s' "$bar_color" "$fill_str" "$FG_EMPTY_BAR" "$empty_str" "$R"
 }
 
 pct_color() {
     local pct="${1:-0}"
     [[ "$pct" =~ ^[0-9]+$ ]] || pct=0
     if (( pct >= 85 )); then
-        printf "%b" "$FG_RED"
+        printf '%s' "$FG_RED"
     elif (( pct >= 60 )); then
-        printf "%b" "$FG_YELLOW"
+        printf '%s' "$FG_YELLOW"
     else
-        printf "%b" "$FG_GREEN"
+        printf '%s' "$FG_GREEN"
     fi
-}
-
-print_row() {
-    local label="$1"
-    local value="$2"
-    printf "  ${FG_CYAN}◈${RESET} ${FG_LIGHT}%-6s${RESET} %b\n" "$label" "$value"
-}
-
-print_cf_row() {
-    local label="$1"
-    local value="$2"
-    printf "  ${FG_ORANGE}▸${RESET} ${FG_LIGHT}%-6s${RESET} %b\n" "$label" "$value"
 }
 
 # =========================================================
@@ -136,13 +455,13 @@ print_cf_row() {
 # =========================================================
 
 HOST_NAME=$(hostname 2>/dev/null || echo "Unknown")
+HOST_SHORT=$(short_host "$HOST_NAME")
 SYS_ARCH=$(uname -m 2>/dev/null || echo "unknown")
 SYS_KERNEL=$(uname -r 2>/dev/null || echo "Unknown")
 
 SYS_OS_FULL=$(lsb_release -ds 2>/dev/null || (source /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-Linux}") || uname -om)
-SYS_OS_SHORT=$(echo "$SYS_OS_FULL" | sed -E 's/GNU\/Linux //g; s/ \([^)]*\)//g')
-
-SYS_TIME=$(date '+%Y-%m-%d %H:%M:%S %Z' 2>/dev/null || echo "Unknown")
+SYS_DATE=$(date '+%Y-%m-%d' 2>/dev/null || echo "Unknown")
+SYS_CLOCK=$(date '+%H:%M:%S %Z' 2>/dev/null || echo "Unknown")
 SYS_UPTIME=$(uptime -p 2>/dev/null | sed -E 's/^up //; s/ weeks?/w/g; s/ days?/d/g; s/ hours?/h/g; s/ minutes?/m/g; s/,//g' || echo "Unknown")
 
 SYS_CPU=$(grep -m 1 'model name' /proc/cpuinfo 2>/dev/null | cut -d':' -f2 | sed 's/^[ \t]*//' || true)
@@ -194,7 +513,7 @@ if command -v pm2 >/dev/null 2>&1; then
     TOOLS_LIST+=("pm2${PM2_VER:+ $PM2_VER}")
 fi
 if command -v pnpm >/dev/null 2>&1; then
-    PNPM_VER=$(pnpm -v 2>/dev/null || true)
+    PNPM_VER=$(timeout 2 pnpm -v 2>/dev/null | head -n 1 | tr -d '[:space:]' || true)
     TOOLS_LIST+=("pnpm${PNPM_VER:+ $PNPM_VER}")
 fi
 if command -v ffmpeg >/dev/null 2>&1; then
@@ -208,60 +527,25 @@ if command -v chromium >/dev/null 2>&1 || command -v chromium-browser >/dev/null
     TOOLS_LIST+=("chromium")
 fi
 
-TOOLS_DISPLAY="none"
+TOOLS_DISPLAY="${FG_MUTED}none${R}"
 if (( ${#TOOLS_LIST[@]} > 0 )); then
     TOOLS_DISPLAY=""
+    TOOLS_PLAIN_LEN=0
     for t in "${TOOLS_LIST[@]}"; do
-        if [[ -n "$TOOLS_DISPLAY" ]]; then
-            TOOLS_DISPLAY+="${FG_GRAY} · ${RESET}${FG_WHITE}${t}${RESET}"
-        else
-            TOOLS_DISPLAY+="${FG_WHITE}${t}${RESET}"
+        add_len=${#t}
+        [[ -n "$TOOLS_DISPLAY" ]] && add_len=$(( add_len + 3 ))
+        if (( TOOLS_PLAIN_LEN + add_len > 62 )); then
+            TOOLS_DISPLAY+="${FG_DIM} · …${R}"
+            break
         fi
+        if [[ -n "$TOOLS_DISPLAY" ]]; then
+            TOOLS_DISPLAY+="${FG_DIM} · ${R}${FG_WHITE}${t}${R}"
+        else
+            TOOLS_DISPLAY+="${FG_WHITE}${t}${R}"
+        fi
+        TOOLS_PLAIN_LEN=$(( TOOLS_PLAIN_LEN + add_len ))
     done
 fi
-
-# =========================================================
-# DISPLAY HEADER & SYSTEM INFO (STYLE C PRO)
-# =========================================================
-
-echo ""
-if enabled "$CLOUDFLARED_STATUS"; then
-    if enabled "$CF_CUSTOM_DOMAIN"; then
-        CF_HEADER_BADGE="${BG_ORANGE} CF TUNNEL: CUSTOM ${RESET}"
-    else
-        CF_HEADER_BADGE="${BG_ORANGE} CF TUNNEL: ON ${RESET}"
-    fi
-else
-    CF_HEADER_BADGE="${BG_DIM} CF TUNNEL: OFF ${RESET}"
-fi
-
-echo -e "  ${BG_CYAN} NODE.JS ${NODE_VERSION} ${RESET} ${BG_SLATE} npm ${NPM_VERSION} ${RESET} ${BG_SLATE} ${SYS_OS_SHORT} ${RESET} ${CF_HEADER_BADGE}"
-echo ""
-
-print_row "Host" "${FG_WHITE}${HOST_NAME}${RESET} ${FG_GRAY}(${SYS_ARCH})${RESET}"
-print_row "OS" "${FG_WHITE}${SYS_OS_FULL}${RESET} ${FG_GRAY}· Kernel ${SYS_KERNEL}${RESET}"
-print_row "Time" "${FG_WHITE}${SYS_TIME}${RESET} ${FG_GRAY}· Uptime: ${FG_WHITE}${SYS_UPTIME}${RESET}"
-
-NET_VAL="${FG_SKY}${PUBLIC_IP}${RESET} ${FG_GRAY}/${RESET} ${FG_WHITE}${INTERNAL_IP}${RESET}"
-if [[ -n "${SERVER_PORT:-}" ]]; then
-    NET_VAL+=" ${FG_GRAY}· Port: ${FG_YELLOW}${SERVER_PORT}${RESET}"
-fi
-print_row "Net" "$NET_VAL"
-print_row "ISP" "${FG_WHITE}${ISP}${RESET} ${FG_GRAY}· ${LOCATION}${RESET}"
-print_row "CPU" "${FG_WHITE}${SYS_CPU} (${SYS_CORES} Cores)${RESET} ${FG_GRAY}· Load: ${FG_WHITE}${SYS_LOAD}${RESET}"
-
-MEM_BAR=$(make_bar "$SYS_MEM_PCT" 10)
-MEM_PC=$(pct_color "$SYS_MEM_PCT")
-print_row "RAM" "${MEM_BAR} ${FG_WHITE}${SYS_MEM_USED} / ${SYS_MEM_TOTAL}${RESET} ${MEM_PC}(${SYS_MEM_PCT}%)${RESET}"
-
-DISK_BAR=$(make_bar "$SYS_DISK_PCT" 10)
-DISK_PC=$(pct_color "$SYS_DISK_PCT")
-DISK_VAL="${DISK_BAR} ${FG_WHITE}${SYS_DISK_USED} / ${SYS_DISK_TOTAL}${RESET} ${DISK_PC}(${SYS_DISK_PCT}%)${RESET}"
-if [[ -n "$APP_SIZE" ]]; then
-    DISK_VAL+=" ${FG_GRAY}· App: ${APP_SIZE}${RESET}"
-fi
-print_row "Disk" "$DISK_VAL"
-print_row "Tools" "$TOOLS_DISPLAY"
 
 # =========================================================
 # CLOUDFLARE ZERO TRUST TUNNEL FUNCTIONS
@@ -578,18 +862,16 @@ create_zero_trust_tunnel() {
 }
 
 # =========================================================
-# START & DISPLAY CLOUDFLARE TUNNEL
+# INITIALIZE CLOUDFLARE TUNNEL BEFORE UNIFIED GRIMOIRE RENDER
 # =========================================================
 
-echo -e "$DIVIDER"
+LOCAL_URL="${TUNNEL_PROTOCOL}://${TUNNEL_LOCAL_HOST}:${TUNNEL_PORT}"
+CF_MODE_LABEL="Random"
+if enabled "$CF_CUSTOM_DOMAIN"; then
+    CF_MODE_LABEL="Custom"
+fi
 
 if enabled "$CLOUDFLARED_STATUS"; then
-    LOCAL_URL="${TUNNEL_PROTOCOL}://${TUNNEL_LOCAL_HOST}:${TUNNEL_PORT}"
-    CF_MODE_LABEL="Random Subdomain"
-    if enabled "$CF_CUSTOM_DOMAIN"; then
-        CF_MODE_LABEL="Custom Domain"
-    fi
-
     if require_command cloudflared && require_command curl && require_command jq && require_command openssl; then
         if enabled "$CF_SAVE_GENERATED"; then
             if ! load_saved_tunnel; then
@@ -610,32 +892,140 @@ if enabled "$CLOUDFLARED_STATUS"; then
     else
         CF_STATE="failed"
     fi
-
-    if [[ "$CF_STATE" == "connected" ]]; then
-        echo -e "  ${BG_ORANGE} CF TUNNEL ${RESET}  ${FG_GREEN}${BOLD}● CONNECTED${RESET} ${FG_GRAY}(${CF_MODE_LABEL} · ${CF_SOURCE} · ${CF_VER_TAG})${RESET}"
-        print_cf_row "Domain" "${FG_SKY}${BOLD}${UNDERLINE}https://${CF_PUBLIC_HOSTNAME}${RESET}"
-        print_cf_row "Target" "${FG_WHITE}${LOCAL_URL}${RESET} ${FG_GRAY}· Zone: ${FG_WHITE}${CF_ACTIVE_ZONE}${RESET}"
-        print_cf_row "Status" "${FG_WHITE}PID ${CF_ACTIVE_PID}${RESET} ${FG_GRAY}· Log: ${CLOUDFLARED_LOG_FILE}${RESET}"
-    else
-        echo -e "  ${BG_RED} CF TUNNEL ${RESET}  ${FG_RED}${BOLD}✖ FAILED${RESET} ${FG_GRAY}(${CF_MODE_LABEL} · ${CF_VER_TAG})${RESET}"
-        print_cf_row "Target" "${FG_WHITE}${LOCAL_URL}${RESET}"
-        print_cf_row "Error" "${FG_RED}${CF_ERROR_MSG:-Unknown Cloudflare Tunnel error}${RESET}"
-        print_cf_row "Log" "${FG_GRAY}${CLOUDFLARED_LOG_FILE}${RESET}"
-    fi
-else
-    echo -e "  ${FG_GRAY}◈ Tunnel ○ Disabled · Cloudflared ${CF_VER_TAG} (set CLOUDFLARED_STATUS=true)${RESET}"
 fi
 
 # =========================================================
-# START SERVER
+# RENDER HIGH SCHOOL DXD CHIBI GRIMOIRE (PITCH-BLACK CANVAS)
 # =========================================================
+
+select_dxd_theme
+load_dxd_theme
+build_chibi_sprite
 
 PARSED_STARTUP=$(printf '%s' "${STARTUP:-bash}" | sed -e 's/{{/${/g' -e 's/}}/}/g')
 ESCAPED_STARTUP=$(printf '%s' "$PARSED_STARTUP" | sed 's/"/\\"/g')
 RESOLVED_STARTUP=$(eval "printf '%s' \"${ESCAPED_STARTUP}\"" 2>/dev/null || printf '%s' "$PARSED_STARTUP")
 
-echo -e "$DIVIDER"
-echo -e "  ${BG_GREEN} START ${RESET}  ${FG_WHITE}${BOLD}${RESOLVED_STARTUP}${RESET}  ${FG_GRAY}(/home/container)${RESET}"
+# Safe display values fitted to column widths
+DISP_OS=$(trunc_str "$SYS_OS_FULL" 36)
+DISP_KERN=$(trunc_str "$SYS_KERNEL" 36)
+DISP_UP=$(trunc_str "${SYS_UPTIME} · ${SYS_CLOCK}" 36)
+DISP_ISP=$(trunc_str "$ISP" 36)
+DISP_LOC=$(trunc_str "$LOCATION" 36)
+DISP_CPU=$(trunc_str "$SYS_CPU" 36)
+
+LOCAL_NET_LINE="${FG_WHITE}${INTERNAL_IP}${R}"
+if [[ -n "${SERVER_PORT:-}" ]]; then
+    LOCAL_NET_LINE+=" ${FG_DIM}·${R} ${FG_MUTED}Port${R} ${FG_YELLOW}${BOLD}${SERVER_PORT}${R}"
+fi
+
+# Top-right Gate status indicator
+if [[ "$CF_STATE" == "connected" ]]; then
+    CF_TOP_STATUS="${FG_GREEN}${BOLD}● GATE: LIVE${R}"
+elif [[ "$CF_STATE" == "failed" ]]; then
+    CF_TOP_STATUS="${FG_RED}${BOLD}✖ GATE: ERR${R}"
+else
+    CF_TOP_STATUS="${FG_MUTED}○ GATE: OFF${R}"
+fi
+
+# Right side of 12-line Chibi Grimoire split panel (43 cols inner)
+RIGHT_PANEL=(
+    "${T_PRIMARY}${BOLD}♛ REALM · SYSTEM${R}"
+    "${FG_MUTED}Host  ${R} ${FG_WHITE}${HOST_SHORT}${R} ${FG_DIM}(${SYS_ARCH})${R}"
+    "${FG_MUTED}OS    ${R} ${FG_WHITE}${DISP_OS}${R}"
+    "${FG_MUTED}Kern  ${R} ${FG_WHITE}${DISP_KERN}${R}"
+    "${FG_MUTED}Up    ${R} ${FG_WHITE}${DISP_UP}${R}"
+    "${T_BORDER_SOFT}┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄${R}"
+    "${T_SECONDARY}${BOLD}♞ PORTAL · NETWORK${R}"
+    "${FG_MUTED}Public${R} ${T_NET}${BOLD}${PUBLIC_IP}${R}"
+    "${FG_MUTED}Local ${R} ${LOCAL_NET_LINE}"
+    "${FG_MUTED}ISP   ${R} ${FG_WHITE}${DISP_ISP}${R}"
+    "${FG_MUTED}Region${R} ${FG_WHITE}${DISP_LOC}${R}"
+    "${FG_MUTED}Date  ${R} ${FG_WHITE}${SYS_DATE}${R} ${FG_DIM}·${R} ${T_SECONDARY}${T_CAPTION}${R}"
+)
+
+MEM_BAR=$(make_bar "$SYS_MEM_PCT" 16)
+MEM_PC=$(pct_color "$SYS_MEM_PCT")
+MEM_LABEL=$(printf '%-18s' "${SYS_MEM_USED} / ${SYS_MEM_TOTAL}")
+MEM_PCT_FMT=$(printf '%2s%%' "$SYS_MEM_PCT")
+
+DISK_BAR=$(make_bar "$SYS_DISK_PCT" 16)
+DISK_PC=$(pct_color "$SYS_DISK_PCT")
+DISK_LABEL=$(printf '%-18s' "${SYS_DISK_USED} / ${SYS_DISK_TOTAL}")
+DISK_PCT_FMT=$(printf '%2s%%' "$SYS_DISK_PCT")
+DISK_EXTRA=""
+if [[ -n "$APP_SIZE" ]]; then
+    DISK_EXTRA="  ${FG_DIM}·${R}  ${FG_MUTED}App ${APP_SIZE}${R}"
+fi
+
+HEADER_LEFT="${T_SECONDARY}${BOLD}✦${R} ${T_PRIMARY}${BOLD}${T_FACTION}${R} ${FG_DIM}·${R} ${FG_WHITE}${NODE_VERSION}${R} ${FG_DIM}·${R} ${FG_MUTED}npm ${NPM_VERSION}${R}"
+
+# Top pitch-black breathing row
 echo ""
+print_canvas ""
+
+# Dragon Wings + DxD ◆ NODE Hero Banner (centered on 80 cols)
+print_canvas "       ${T_GRAD0}▄████▄${R}       ${T_GRAD1}${BOLD}█▀▄ ▀▄▀ █▀▄${R}   ${T_SECONDARY}✦${R}   ${T_GRAD4}${BOLD}█▄░█ █▀█ █▀▄ █▀▀${R}       ${T_GRAD0}▄████▄${R}"
+print_canvas "      ${T_GRAD1}██▀  ▀██▄▄${R}    ${T_GRAD2}${BOLD}█░█ ▄▀▄ █░█${R}   ${T_JEWEL}${BOLD}◆${R}   ${T_GRAD5}${BOLD}█░▀█ █░█ █░█ █▀▀${R}    ${T_GRAD1}▄▄██▀  ▀██${R}"
+print_canvas "       ${T_GRAD2}▀██▄▄  ▀▀▀${R}   ${T_GRAD3}${BOLD}▀▀░ ▀░▀ ▀▀░${R}   ${T_SECONDARY}✦${R}   ${T_GRAD5}${BOLD}▀░░▀ ▀▀▀ ▀▀░ ▀▀▀${R}   ${T_GRAD2}▀▀▀  ▄▄██▀${R}"
+print_canvas ""
+
+# Grimoire Card Header
+print_box_rule "$T_BORDER" "╭" "╮" "$HEADER_LEFT" "$CF_TOP_STATUS"
+
+# 12-Line Framed Chibi Portrait + REALM/PORTAL Split Panel
+for (( i = 0; i < 12; i++ )); do
+    r_html="${RIGHT_PANEL[$i]:-}"
+    calc_vis_len "$r_html"
+    pad_r=$(( RIGHT_INNER - _VLEN ))
+    sp_r=""
+    if (( pad_r > 0 )); then
+        sp_r=$(printf '%*s' "$pad_r" '')
+    fi
+    print_canvas "  ${T_BORDER}│${R} ${CHIBI_LINES[$i]} ${T_BORDER_SOFT}│${R}  ${r_html}${R}${sp_r}${T_BORDER}│${R}"
+done
+
+# T-Junction Divider into Sacred Gear Section (aligned with inner │ at col 28)
+SG_TITLE="${T_JEWEL}${BOLD}♜ SACRED GEAR · COMPUTE & TOOLS${R}"
+SG_LEFT="${T_BORDER}$(repeat_str "─" 28)${R}${T_BORDER_SOFT}┴${R}${T_BORDER}─${R} ${SG_TITLE} "
+calc_vis_len "$SG_LEFT"
+SG_FILL=$(( BOX_INNER - _VLEN ))
+(( SG_FILL < 1 )) && SG_FILL=1
+print_canvas "  ${T_BORDER}├${R}${SG_LEFT}${T_BORDER}$(repeat_str "─" "$SG_FILL")┤${R}"
+
+# Compute & Tools Rows
+print_box_row "$T_BORDER" "  ${FG_MUTED}CPU  ${R} ${FG_WHITE}${DISP_CPU} (${SYS_CORES} Cores)${R}  ${FG_DIM}·${R}  ${FG_MUTED}Load${R} ${FG_WHITE}${SYS_LOAD}${R}"
+print_box_row "$T_BORDER" "  ${FG_MUTED}RAM  ${R} ${MEM_BAR}   ${FG_WHITE}${MEM_LABEL}${R}   ${MEM_PC}${BOLD}${MEM_PCT_FMT}${R}"
+print_box_row "$T_BORDER" "  ${FG_MUTED}Disk ${R} ${DISK_BAR}   ${FG_WHITE}${DISK_LABEL}${R}   ${DISK_PC}${BOLD}${DISK_PCT_FMT}${R}${DISK_EXTRA}"
+print_box_row "$T_BORDER" "  ${FG_MUTED}Gear ${R} ${TOOLS_DISPLAY}"
+
+# Dimensional Gate (Cloudflare Tunnel) Section
+if [[ "$CF_STATE" == "connected" ]]; then
+    print_box_rule "$T_BORDER" "├" "┤" "${FG_ORANGE}${BOLD}✦ DIMENSIONAL GATE · CF TUNNEL${R}" "${FG_GREEN}${BOLD}● LINKED${R} ${FG_MUTED}· ${CF_SOURCE}${R}"
+    print_box_row "$T_BORDER" "  ${FG_ORANGE}${BOLD}Portal${R} ${T_NET}${BOLD}${UNDERLINE}https://${CF_PUBLIC_HOSTNAME}${R}"
+    DISP_ROUTE=$(trunc_str "${LOCAL_URL} → ${CF_ACTIVE_ZONE}" 40)
+    print_box_row "$T_BORDER" "  ${FG_ORANGE}${BOLD}Route ${R} ${FG_WHITE}${DISP_ROUTE}${R}  ${FG_DIM}·${R}  ${FG_MUTED}PID ${CF_ACTIVE_PID}${R}  ${FG_DIM}·${R}  ${FG_MUTED}${CF_VER_TAG}${R}"
+elif [[ "$CF_STATE" == "failed" ]]; then
+    print_box_rule "$T_BORDER" "├" "┤" "${FG_RED}${BOLD}✦ DIMENSIONAL GATE · CF TUNNEL${R}" "${FG_RED}${BOLD}✖ RUPTURED${R}"
+    DISP_CF_ERR=$(trunc_str "${CF_ERROR_MSG:-Unknown Cloudflare Tunnel error}" 62)
+    DISP_CF_LOG=$(trunc_str "${CLOUDFLARED_LOG_FILE}" 40)
+    print_box_row "$T_BORDER" "  ${FG_RED}${BOLD}Error ${R} ${FG_RED_SOFT}${DISP_CF_ERR}${R}"
+    print_box_row "$T_BORDER" "  ${FG_RED}${BOLD}Log   ${R} ${FG_MUTED}${DISP_CF_LOG}${R}  ${FG_DIM}·${R}  ${FG_MUTED}${TUNNEL_LOCAL_HOST}:${TUNNEL_PORT}${R}"
+else
+    print_box_rule "$T_BORDER_SOFT" "├" "┤" "${FG_MUTED}${BOLD}✦ DIMENSIONAL GATE · CF TUNNEL${R}" "${FG_MUTED}○ SEALED · ${CF_VER_TAG}${R}"
+    print_box_row "$T_BORDER_SOFT" "  ${FG_MUTED}Gate inactive${R}  ${FG_DIM}·${R}  ${FG_MUTED}Set${R} ${FG_WHITE}CLOUDFLARED_STATUS=true${R} ${FG_MUTED}to unseal Zero Trust${R}"
+fi
+
+# Grimoire Card Footer
+print_box_rule "$T_BORDER" "╰" "╯"
+
+# Startup Command Footer
+print_canvas "  ${T_START_BADGE}${T_START_LABEL}${R}  ${FG_WHITE}${BOLD}${RESOLVED_STARTUP}${R}  ${FG_MUTED}(/home/container)${R}"
+print_canvas ""
+printf '%s\n' "${RESET}"
+
+# =========================================================
+# START SERVER
+# =========================================================
 
 exec bash -c "${RESOLVED_STARTUP}"
