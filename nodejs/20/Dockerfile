@@ -11,7 +11,7 @@ STOPSIGNAL SIGINT
 # Install dependencies and clean up
 RUN apt update && apt -y install \
     ffmpeg iproute2 git sqlite3 libsqlite3-dev python3 python3-dev \
-    ca-certificates dnsutils tzdata zip tar curl build-essential libtool \
+    ca-certificates dnsutils tzdata zip unzip tar curl aria2 build-essential libtool \
     iputils-ping chromium libnss3 tini imagemagick wget gnupg jq fonts-liberation \
     libappindicator3-1 libasound2 libatk-bridge2.0-0 libatk1.0-0 libgtk-3-0 \
     libnspr4 libx11-xcb1 libxcomposite1 libxcursor1 libxdamage1 libxi6 \
@@ -26,9 +26,8 @@ RUN apt update && apt -y install \
     # Clean up
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js global tools
-RUN npm install --global npm@latest typescript ts-node @types/node && \
-    corepack enable && corepack prepare pnpm@latest --activate
+# Install Node.js global tools (skip npm@latest since npm 12+ requires Node 22+)
+RUN npm install --global typescript ts-node @types/node pnpm
 
 # Create directory for Cloudflare Tunnel
 RUN mkdir -p /home/container/.cloudflared && \

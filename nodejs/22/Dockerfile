@@ -9,7 +9,7 @@ STOPSIGNAL SIGINT
 
 RUN apt update && apt -y install \
     ffmpeg iproute2 git sqlite3 libsqlite3-dev python3 python3-dev \
-    ca-certificates dnsutils tzdata zip tar curl build-essential libtool \
+    ca-certificates dnsutils tzdata zip unzip tar curl aria2 build-essential libtool \
     iputils-ping chromium libnss3 tini imagemagick wget gnupg fonts-liberation \
     libappindicator3-1 libasound2 libatk-bridge2.0-0 libatk1.0-0 libgtk-3-0 \
     libnspr4 libx11-xcb1 libxcomposite1 libxcursor1 libxdamage1 libxi6 \
@@ -23,9 +23,7 @@ RUN apt update && apt -y install \
     chmod +x /usr/local/bin/cloudflared && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
-RUN npm install -g pm2 typescript ts-node @types/node && \
-    corepack enable && \
-    corepack prepare pnpm@latest --activate
+RUN npm install -g pm2 typescript ts-node @types/node pnpm
 
 RUN mkdir -p /home/container/.cloudflared && \
     chown container:container /home/container/.cloudflared

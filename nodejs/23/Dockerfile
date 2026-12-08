@@ -11,7 +11,7 @@ STOPSIGNAL SIGINT
 # Install dependencies and clean up
 RUN apt update && apt -y install \
     ffmpeg iproute2 git sqlite3 libsqlite3-dev python3 python3-dev \
-    ca-certificates dnsutils tzdata zip tar curl build-essential libtool \
+    ca-certificates dnsutils tzdata zip unzip tar curl aria2 build-essential libtool \
     iputils-ping chromium libnss3 tini imagemagick wget gnupg fonts-liberation \
     libappindicator3-1 libasound2 libatk-bridge2.0-0 libatk1.0-0 libgtk-3-0 \
     libnspr4 libx11-xcb1 libxcomposite1 libxcursor1 libxdamage1 libxi6 \
@@ -28,8 +28,7 @@ RUN apt update && apt -y install \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Install Node.js global tools (Hapus npm@latest karena tidak kompatibel dengan Node 23)
-RUN npm install --global typescript ts-node @types/node && \
-    corepack enable && corepack prepare pnpm@latest --activate
+RUN npm install --global typescript ts-node @types/node pnpm
 
 # Create directory for Cloudflare Tunnel and fix permissions (Jalankan sebelum ganti USER)
 RUN mkdir -p /home/container/.cloudflared && \

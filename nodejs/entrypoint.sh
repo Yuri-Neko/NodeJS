@@ -513,15 +513,18 @@ if command -v pm2 >/dev/null 2>&1; then
     TOOLS_LIST+=("pm2${PM2_VER:+ $PM2_VER}")
 fi
 if command -v pnpm >/dev/null 2>&1; then
-    PNPM_VER=$(timeout 2 pnpm -v 2>/dev/null | head -n 1 | tr -d '[:space:]' || true)
+    PNPM_VER=$(timeout 2 pnpm -v 2>/dev/null | head -n 1 | tr -d '[:space:]' | cut -d'.' -f1-2 || true)
     TOOLS_LIST+=("pnpm${PNPM_VER:+ $PNPM_VER}")
 fi
 if command -v ffmpeg >/dev/null 2>&1; then
     FFMPEG_VER=$(ffmpeg -version 2>/dev/null | awk 'NR==1 {print $3}' | cut -d'-' -f1 || true)
     TOOLS_LIST+=("ffmpeg${FFMPEG_VER:+ $FFMPEG_VER}")
 fi
+if command -v aria2c >/dev/null 2>&1; then
+    TOOLS_LIST+=("aria2")
+fi
 if command -v convert >/dev/null 2>&1 || command -v magick >/dev/null 2>&1; then
-    TOOLS_LIST+=("imagemagick")
+    TOOLS_LIST+=("magick")
 fi
 if command -v chromium >/dev/null 2>&1 || command -v chromium-browser >/dev/null 2>&1; then
     TOOLS_LIST+=("chromium")
@@ -534,7 +537,7 @@ if (( ${#TOOLS_LIST[@]} > 0 )); then
     for t in "${TOOLS_LIST[@]}"; do
         add_len=${#t}
         [[ -n "$TOOLS_DISPLAY" ]] && add_len=$(( add_len + 3 ))
-        if (( TOOLS_PLAIN_LEN + add_len > 62 )); then
+        if (( TOOLS_PLAIN_LEN + add_len > 65 )); then
             TOOLS_DISPLAY+="${FG_DIM} · …${R}"
             break
         fi

@@ -2,11 +2,13 @@ FROM        --platform=$TARGETOS/$TARGETARCH node:21-bookworm-slim
 
 LABEL       author="Ren Takamori" maintainer="ren@takamori.xyz"
 
+ARG         DEBIAN_FRONTEND=noninteractive
+
 # add container user and set stop signal
 RUN         useradd -m -d /home/container container
 STOPSIGNAL  SIGINT
 
-# Install dependencies (ffmpeg, puppeteer deps, imagemagick, etc.)
+# Install dependencies (ffmpeg, puppeteer deps, imagemagick, aria2, etc.)
 RUN         apt update && apt -y install \
                 ffmpeg \
                 iproute2 \
@@ -20,8 +22,10 @@ RUN         apt update && apt -y install \
                 dnsutils \
                 tzdata \
                 zip \
+                unzip \
                 tar \
                 curl \
+                aria2 \
                 build-essential \
                 libtool \
                 iputils-ping \
@@ -61,13 +65,8 @@ RUN         apt update && apt -y install \
             && apt-get clean \
             && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js global tools
-RUN         npm install --global typescript ts-node @types/node
-
-# Install pnpm
-RUN         npm install -g corepack \
-            && corepack enable \
-            && corepack prepare pnpm@latest --activate
+# Install Node.js global tools (install pnpm directly instead of corepack@latest which requires Node 22+)
+RUN         npm install --global typescript ts-node @types/node pnpm
 
 # Create directory for Cloudflare Tunnel and fix permissions (Run as root)
 RUN         mkdir -p /home/container/.cloudflared \
@@ -79,7 +78,7 @@ ENV         USER=container HOME=/home/container
 WORKDIR     /home/container
 
 # Copy entrypoint script
-COPY        --chown=container:container ./../entrypoint.sh /entrypoint.sh
+COPY        --chown=container:container entrypoint.sh /entrypoint.sh
 RUN         chmod +x /entrypoint.sh
 
 ENTRYPOINT  ["/usr/bin/tini", "-g", "--"]
