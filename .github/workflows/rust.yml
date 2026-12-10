@@ -7,7 +7,8 @@ on:
     branches:
       - master
     paths:
-      - rust/**
+      - 'rust/**'
+      - '!rust/*.json'
 jobs:
   push:
     name: "yolks:rust_${{ matrix.tag }}"
@@ -16,13 +17,15 @@ jobs:
       fail-fast: false
       matrix:
         tag:
-          - '1.56'
-          - '1.60'
+          - '1.85'
+          - '1.90'
+          - '1.95'
+          - '1.100'
           - 'latest'
     steps:
       - uses: actions/checkout@v4
       # Setup QEMU for ARM64 Build
-      - uses: docker/setup-qemu-action@v3          
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
         with:
           buildkitd-flags: --debug
@@ -31,6 +34,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ secrets.REGISTRY_TOKEN }}
+
+      - name: Set lowercase owner
+        id: lc_owner
+        run: echo "owner_lower=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+
       - uses: docker/build-push-action@v6
         with:
           context: ./rust
@@ -38,5 +46,5 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/yolks:rust_${{ matrix.tag }}
-            ${{ github.repository_owner == 'pelican-eggs' && format('ghcr.io/parkervcp/yolks:rust_{0}', matrix.tag) || '' }}
+            ghcr.io/${{ steps.lc_owner.outputs.owner_lower }}/yolks:rust_${{ matrix.tag }}
+            ${{ steps.lc_owner.outputs.owner_lower == 'pelican-eggs' && format('ghcr.io/parkervcp/yolks:rust_{0}', matrix.tag) || '' }}

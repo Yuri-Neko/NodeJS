@@ -292,12 +292,17 @@ is tagged correctly.
 
 ### [Rust](/rust)
 
-* ['rust1.56'](/rust/1.56)
-  * `ghcr.io/parkervcp/yolks:rust_1.56`
-* ['rust1.60'](/rust/1.60)
-  * `ghcr.io/parkervcp/yolks:rust_1.60`
-* ['rust latest'](/rust/latest)
-  * `ghcr.io/parkervcp/yolks:rust_latest`
+* [`rust 1.85`](/rust/1.85)
+  * `ghcr.io/yuri-neko/yolks:rust_1.85`
+* [`rust 1.90`](/rust/1.90)
+  * `ghcr.io/yuri-neko/yolks:rust_1.90`
+* [`rust 1.95`](/rust/1.95)
+  * `ghcr.io/yuri-neko/yolks:rust_1.95`
+* [`rust 1.100`](/rust/1.100)
+  * `ghcr.io/yuri-neko/yolks:rust_1.100`
+* [`rust latest`](/rust/latest)
+  * `ghcr.io/yuri-neko/yolks:rust_latest`
+* Pterodactyl Egg: [`egg-rust-vip-ren-takamori.json`](/rust/egg-rust-vip-ren-takamori.json)
 
 ### [SteamCMD](/steamcmd)
 * [`SteamCMD Debian lastest`](/steamcmd/debian)

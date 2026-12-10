@@ -1,0 +1,156 @@
+{
+    "_comment": "DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PTERODACTYL PANEL - PTERODACTYL.IO",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": null
+    },
+    "exported_at": "2026-12-10T23:30:00+07:00",
+    "name": "Rust VIP - Ren Takamori",
+    "author": "ren@takamori.xyz",
+    "description": "This is a VIP Rust egg for Web API, Axum, Actix, Discord/Telegram/WhatsApp bots, and high-performance services. Includes Rust/Cargo, SQLite3, OpenSSL, FFmpeg, Aria2, Cloudflared Zero Trust Tunnel, and High School DxD Chibi Grimoire console UI. Open source and free for everyone. DONT SELL THIS EGG!!!\r\n\r\nDownload link: https://go.onee.eu.org/EGG\r\n\r\nThis egg is based-on parkervcp egg and under Apache License. Enjoy your code :D\r\n\r\nFollow my whatsapp channel\r\nhttps://whatsapp.com/channel/0029VaN4OOiEVccC9tm65L19",
+    "features": null,
+    "docker_images": {
+        "Rust Latest Ren": "ghcr.io/yuri-neko/yolks:rust_latest",
+        "Rust 1.100 Ren": "ghcr.io/yuri-neko/yolks:rust_1.100",
+        "Rust 1.95 Ren": "ghcr.io/yuri-neko/yolks:rust_1.95",
+        "Rust 1.90 Ren": "ghcr.io/yuri-neko/yolks:rust_1.90",
+        "Rust 1.85 Ren": "ghcr.io/yuri-neko/yolks:rust_1.85"
+    },
+    "file_denylist": [],
+    "startup": "{{STARTUP_CMD}}",
+    "config": {
+        "files": "{}",
+        "startup": "{\r\n    \"done\": [\r\n        \"listening on\",\r\n        \"Listening on\",\r\n        \"change this text 1\"\r\n    ]\r\n}",
+        "logs": "{}",
+        "stop": "^^C"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/bash\r\n# Rust App Installation Script\r\n#\r\n# Server Files: /mnt/server\r\napt-get update\r\napt-get install -y --no-install-recommends git curl jq file unzip pkg-config libssl-dev libsqlite3-dev build-essential ca-certificates\r\n\r\nmkdir -p /mnt/server /mnt/server/.cloudflared /mnt/server/.cargo\r\ncd /mnt/server\r\n\r\nif [ \"${USER_UPLOAD}\" == \"true\" ] || [ \"${USER_UPLOAD}\" == \"1\" ]; then\r\n    echo -e \"assuming user knows what they are doing, have a good day.\"\r\n    exit 0\r\nfi\r\n\r\nif [ -z \"${GIT_ADDRESS}\" ]; then\r\n    echo -e \"No Git repository configured. Upload your Rust project files into /home/container and start the server.\"\r\n    exit 0\r\nfi\r\n\r\n## add git ending if it's not on the address\r\nif [[ ${GIT_ADDRESS} != *.git ]]; then\r\n    GIT_ADDRESS=${GIT_ADDRESS}.git\r\nfi\r\n\r\nif [ -z \"${USERNAME}\" ] && [ -z \"${ACCESS_TOKEN}\" ]; then\r\n    echo -e \"using anon api call\"\r\nelse\r\n    GIT_ADDRESS=\"https://${USERNAME}:${ACCESS_TOKEN}@$(echo -e ${GIT_ADDRESS} | cut -d/ -f3-)\"\r\nfi\r\n\r\n## pull git rust repo\r\nif [ \"$(ls -A /mnt/server | grep -Ev '^\\.cloudflared$|^\\.cargo$')\" ]; then\r\n    echo -e \"/mnt/server directory is not empty.\"\r\n    if [ -d .git ]; then\r\n        echo -e \".git directory exists\"\r\n        if [ -f .git/config ]; then\r\n            echo -e \"loading info from git config\"\r\n            ORIGIN=$(git config --get remote.origin.url)\r\n        else\r\n            echo -e \"files found with no git config\"\r\n            echo -e \"closing out without touching things to not break anything\"\r\n            exit 10\r\n        fi\r\n    fi\r\n\r\n    if [ \"${ORIGIN}\" == \"${GIT_ADDRESS}\" ]; then\r\n        echo \"pulling latest from github\"\r\n        git pull\r\n    fi\r\nelse\r\n    echo -e \"/mnt/server is empty.\\ncloning files into repo\"\r\n    if [ -z \"${BRANCH}\" ]; then\r\n        echo -e \"cloning default branch\"\r\n        git clone \"${GIT_ADDRESS}\" .\r\n    else\r\n        echo -e \"cloning ${BRANCH}\"\r\n        git clone --single-branch --branch \"${BRANCH}\" \"${GIT_ADDRESS}\" .\r\n    fi\r\nfi\r\n\r\nexport CARGO_HOME=/mnt/server/.cargo\r\nif [ -f /mnt/server/Cargo.toml ]; then\r\n    echo \"Fetching Rust crates for /mnt/server/Cargo.toml\"\r\n    cargo fetch || true\r\nelif [ -f /mnt/server/backend/Cargo.toml ]; then\r\n    echo \"Fetching Rust crates for /mnt/server/backend/Cargo.toml\"\r\n    cargo fetch --manifest-path /mnt/server/backend/Cargo.toml || true\r\nfi\r\n\r\necho -e \"install complete\"\r\nexit 0",
+            "container": "rust:slim-bookworm",
+            "entrypoint": "bash"
+        }
+    },
+    "variables": [
+        {
+            "name": "Startup Command",
+            "description": "Letakan Perintah Startup Di Sini (contoh: cargo run --release atau ./target/release/app atau bash)",
+            "env_variable": "STARTUP_CMD",
+            "default_value": "bash",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:255",
+            "field_type": "text"
+        },
+        {
+            "name": "DxD Console Theme",
+            "description": "Tema karakter High School DxD pada console (auto / random / rias / boosted / akeno / koneko)",
+            "env_variable": "DXD_THEME",
+            "default_value": "auto",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:auto,random,rias,boosted,akeno,koneko",
+            "field_type": "text"
+        },
+        {
+            "name": "Cloudflare Tunnel",
+            "description": "Aktifkan Cloudflare Zero Trust Tunnel (true / false)",
+            "env_variable": "CLOUDFLARED_STATUS",
+            "default_value": "false",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:true,false",
+            "field_type": "text"
+        },
+        {
+            "name": "CF Custom Domain (No Random Text)",
+            "description": "true = pakai subdomain/domain bersih tanpa teks acak; false = tambah random hex (prefix-xxxx.domain)",
+            "env_variable": "CF_CUSTOM_DOMAIN",
+            "default_value": "false",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:true,false",
+            "field_type": "text"
+        },
+        {
+            "name": "CF Domain / Zone",
+            "description": "Domain Cloudflare yang digunakan (contoh: takamori.xyz atau langsung api.takamori.xyz). Kosongkan untuk pilih otomatis dari akun CF.",
+            "env_variable": "CF_DOMAIN",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:120",
+            "field_type": "text"
+        },
+        {
+            "name": "CF Subdomain Prefix",
+            "description": "Nama subdomain (contoh: api / srv). Jika CF_CUSTOM_DOMAIN=true, isi @ atau kosong untuk root domain.",
+            "env_variable": "CF_SUBDOMAIN_PREFIX",
+            "default_value": "srv",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:120",
+            "field_type": "text"
+        },
+        {
+            "name": "CF Email",
+            "description": "Email akun Cloudflare untuk Zero Trust Tunnel API",
+            "env_variable": "CF_EMAIL",
+            "default_value": "",
+            "user_viewable": false,
+            "user_editable": false,
+            "rules": "nullable|string|max:120",
+            "field_type": "text"
+        },
+        {
+            "name": "CF Global API Key",
+            "description": "Global API Key akun Cloudflare (disembunyikan dari user panel)",
+            "env_variable": "CF_GLOBAL_API_KEY",
+            "default_value": "",
+            "user_viewable": false,
+            "user_editable": false,
+            "rules": "nullable|string|max:120",
+            "field_type": "text"
+        },
+        {
+            "name": "CF Save Generated Tunnel",
+            "description": "Simpan tunnel agar URL tetap sama saat restart (true / false)",
+            "env_variable": "CF_SAVE_GENERATED",
+            "default_value": "true",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:true,false",
+            "field_type": "text"
+        },
+        {
+            "name": "Tunnel Local Port",
+            "description": "Port aplikasi Rust lokal yang diteruskan ke Cloudflare Tunnel (contoh: 8080 atau 19133)",
+            "env_variable": "TUNNEL_PORT",
+            "default_value": "8080",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|between:1,65535",
+            "field_type": "text"
+        },
+        {
+            "name": "Tunnel Local Protocol",
+            "description": "Protokol target lokal (http / https)",
+            "env_variable": "TUNNEL_PROTOCOL",
+            "default_value": "http",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:http,https",
+            "field_type": "text"
+        },
+        {
+            "name": "Timezone",
+            "description": "Timezone container (contoh: Asia/Jakarta)",
+            "env_variable": "TZ",
+            "default_value": "Asia/Jakarta",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:64",
+            "field_type": "text"
+        }
+    ]
+}
